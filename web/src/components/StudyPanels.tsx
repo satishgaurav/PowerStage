@@ -28,8 +28,9 @@ export function SweepPanel({ r }: { r: Analysis }) {
       ),
     [r.sections],
   );
+  // start with an input that is set (a zero C_FF would sweep 0 to 1 pF)
   const [key, setKey] = useState(
-    r.params.cff !== undefined && inputs.includes("cff") ? "cff" : inputs[0],
+    ["cff", "fco", "coCer", "fsw"].find((k) => inputs.includes(k) && r.params[k] > 0) ?? inputs[0],
   );
   const cur = r.params[key] ?? 1;
   const [range, setRange] = useState<[number, number]>([cur * 0.5, cur * 1.5 || 1]);

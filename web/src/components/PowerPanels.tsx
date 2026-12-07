@@ -148,8 +148,8 @@ export function WavePanel({ r }: { r: Analysis }) {
 }
 
 const PARTS: { k: keyof LossParts; label: string }[] = [
-  { k: "hs", label: "High-side conduction" },
-  { k: "ls", label: "Low-side conduction" },
+  { k: "hs", label: "Switch conduction" },
+  { k: "ls", label: "Rectifier (FET or diode)" },
   { k: "sw", label: "Switching" },
   { k: "gate", label: "Gate charge" },
   { k: "iq", label: "Quiescent" },
@@ -171,11 +171,11 @@ export function LossPanel({ r }: { r: Analysis }) {
     <Panel
       id="loss"
       title="Losses and efficiency"
-      sub="At full load. Conduction uses the hot maximum R_DS(on) from the preset, so the estimate is conservative."
+      sub={`Breakdown at full load and your maximum ambient (${r.taMax} °C); efficiency at ${r.taEff} °C ambient, as datasheets plot it. R_DS(on) follows the junction temperature, solved for each point.`}
       fx={[
-        "P_{HS} = I_{L,rms}^{2} · D · R_{DS,HS};  P_{LS} = I_{L,rms}^{2} · (1 − D) · R_{DS,LS}",
-        "P_{SW} = ½ · V_{IN} · I_{OUT} · t_{sw} · f_{SW};  P_{gate} = V_{IN} · Q_{g} · f_{SW};  P_{DCR} = I_{L,rms}^{2} · DCR",
-        "η = P_{OUT} / (P_{OUT} + P_{IC} + P_{DCR})",
+        "P_{switch} = I_{L,rms}^{2} · D · R_{DS}(T_{J});  P_{rect} = I_{L,rms}^{2} · (1 − D) · R_{DS}(T_{J}), or V_{D} · I_{OUT} for a diode",
+        "P_{SW} = ½ · V_{SW} · I_{L} · t_{sw} · f_{SW};  P_{gate} = V_{IN} · Q_{g} · f_{SW};  P_{DCR} = I_{L,rms}^{2} · DCR",
+        "η = P_{OUT} / (P_{OUT} + P_{IC} + P_{D} + P_{DCR}),  T_{J} = T_{A} + P_{IC}(T_{J}) · R_{θJA}",
       ]}
     >
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
@@ -227,7 +227,7 @@ export function LossPanel({ r }: { r: Analysis }) {
         </div>
         <div className="min-w-0">
           <ChartLabel
-            title="Efficiency vs load"
+            title={`Efficiency vs load at ${r.taEff} °C`}
             right={
               <Legend
                 items={[
@@ -390,14 +390,17 @@ export function ThermalPanel({ r }: { r: Analysis }) {
             deps={[r]}
             build={(c) => {
               const b = base(c);
-              const vals = m.tj.map((t) => t[2]);
+              const vals = m.tj.map((t) => t[2]).filter((v): v is number => v != null);
               return {
                 ...b.option,
                 tooltip: {
                   ...b.option.tooltip,
                   trigger: "item",
                   formatter: (p: { value: [number, number, number] }) =>
-                    `VIN ${m.vin[p.value[0]].toFixed(2)} V, IOUT ${m.iout[p.value[1]].toFixed(2)} A<br/>TJ ${p.value[2].toFixed(0)} °C`,
+                    `VIN ${m.vin[p.value[0]].toFixed(2)} V, IOUT ${m.iout[p.value[1]].toFixed(2)} A<br/>` +
+                    (m.tj.find((t) => t[0] === p.value[0] && t[1] === p.value[1])?.[2] == null
+                      ? "thermal runaway"
+                      : `TJ ${p.value[2].toFixed(0)} °C`),
                 },
                 grid: { ...b.option.grid, right: 70 },
                 xAxis: {
@@ -424,14 +427,18 @@ export function ThermalPanel({ r }: { r: Analysis }) {
                   top: 10,
                   itemHeight: 140,
                   textStyle: { color: c.muted, fontSize: 10 },
-                  inRange: {
-                    color: ["#cde2fb", "#86b6ef", "#3987e5", "#f2b066", "#e66767", "#a8231f"],
-                  },
+                  // one warm sequential ramp: hotter is darker
+                  inRange: { color: ["#fde9dc", "#f7c29b", "#eb8a52", "#cc5427", "#8f2d14"] },
                 },
                 series: [
                   {
                     type: "heatmap",
-                    data: m.tj.map((t) => [t[0], t[1], +t[2].toFixed(1)]),
+                    // runaway cells (no solution) are drawn in the top colour
+                    data: m.tj.map((t) => [
+                      t[0],
+                      t[1],
+                      t[2] == null ? Math.max(m.tjMax, ...vals) + 1 : +t[2].toFixed(1),
+                    ]),
                     itemStyle: { borderColor: c.surface, borderWidth: 1 },
                   },
                 ],
@@ -451,10 +458,17 @@ export function WindowPanel({ r }: { r: Analysis }) {
       id="window"
       title="Constant-frequency window"
       sub="Highest switching frequency the part holds at each input voltage before minimum on-time (high VIN) or minimum off-time (low VIN) forces foldback or pulse skipping."
-      fx={[
-        "On-time limit: f = V_{OUT} / (V_{IN} · t_{ON,min})",
-        "Off-time limit: f = (V′ − V_{OUT}) / (V′ · t_{OFF,min}),  V′ = V_{IN} − I_{OUT}(R_{DS,HS} + DCR)",
-      ]}
+      fx={
+        r.topology === "buck"
+          ? [
+              "On-time limit: f = V_{OUT} / (V_{IN} · t_{ON,min})",
+              "Off-time limit: f = (V′ − V_{OUT}) / (V′ · t_{OFF,min}),  V′ = V_{IN} − I_{OUT}(R_{DS,HS} + DCR)",
+            ]
+          : [
+              "On-time limit: f = D(V_{IN}) / t_{ON,min}",
+              "Off-time limit: f = (1 − D(V_{IN})) / t_{OFF,min}",
+            ]
+      }
     >
       <Legend
         items={[

@@ -133,7 +133,7 @@ export function Header({ r }: { r?: Analysis }) {
             >
               {presets.data?.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name} · {p.control === "pcm_external" ? "ext. comp" : "int. comp"}
+                  {p.name} · {p.topologyLabel}
                 </option>
               ))}
             </select>

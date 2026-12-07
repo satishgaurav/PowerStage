@@ -5,6 +5,8 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
+from .topology import TOPOLOGIES
+
 PRESET_DIR = Path(__file__).parent / "presets"
 
 
@@ -35,4 +37,8 @@ def defaults(pid: str) -> dict:
 
 
 def summary(p: dict) -> dict:
-    return {k: p[k] for k in ("id", "name", "vendor", "title", "topology", "control", "source", "notes")}
+    out = {k: p[k] for k in ("id", "name", "vendor", "title", "topology", "control", "source", "notes")}
+    comp = p["features"].get("comp", "internal" if p["control"] == "pcm_internal" else "external")
+    out["comp"] = comp
+    out["topologyLabel"] = TOPOLOGIES.get(p["topology"], p["topology"])
+    return out

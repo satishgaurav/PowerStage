@@ -4,6 +4,7 @@ import { Tx } from "../format";
 import { fmt } from "../text";
 import { useDesign } from "../store";
 import type { Analysis, FieldSpec, Row, Section, Status } from "../types";
+import { CapacitorPicker, InductorPicker } from "./PartsPicker";
 
 const statusCls: Record<Status, string> = { ok: "text-good", warn: "text-warn", bad: "text-bad" };
 
@@ -18,6 +19,7 @@ export function Rail({ result, params }: { result: Analysis; params: Record<stri
           section={s}
           fields={result.fields}
           params={params}
+          result={result}
         />
       ))}
     </div>
@@ -29,11 +31,13 @@ function Step({
   section,
   fields,
   params,
+  result,
 }: {
   no: number;
   section: Section;
   fields: Record<string, FieldSpec>;
   params: Record<string, number>;
+  result: Analysis;
 }) {
   const [open, setOpen] = useState(!section.fold);
   const firstTri = section.rows.findIndex((r) => r.kind === "tri");
@@ -59,6 +63,11 @@ function Step({
         )}
         {section.fold && <span className="num ml-auto text-muted">{open ? "−" : "+"}</span>}
       </button>
+      {open && section.note && (
+        <p className="mx-3.5 mb-1.5 mt-0 rounded bg-surface-2 px-2 py-1 text-[11.5px] text-muted">
+          <Tx s={section.note} />
+        </p>
+      )}
       {open && (
         <div className="flex flex-col px-3.5 pb-2.5">
           {section.rows.map((row, i) => {
@@ -77,6 +86,8 @@ function Step({
           })}
         </div>
       )}
+      {open && section.id === "ind" && <InductorPicker r={result} />}
+      {open && section.id === "cout" && <CapacitorPicker r={result} />}
     </section>
   );
 }

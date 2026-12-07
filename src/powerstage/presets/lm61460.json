@@ -8,7 +8,8 @@
   "source": "TI LM61460 Design Tool workbook (Calculator, Bode Backend, Case sheets) and LM61460 datasheet",
   "notes": [
     "Internal compensation: tune the loop with COUT and the CFF/RFF feedforward network.",
-    "Loss model calibrated to datasheet Figures 32 and 33 (fsw 400 kHz / 2.1 MHz, VOUT 5 V, RθJA 25 °C/W)."
+    "Loss model calibrated to datasheet Figures 32 and 33 (fsw 400 kHz / 2.1 MHz, VOUT 5 V, RθJA 25 °C/W).",
+    "RDS(on): 41 / 21 mΩ typical at 25 °C to the 82 / 45 mΩ maximum at the 150 °C junction limit (datasheet 6.5)."
   ],
   "features": {
     "rt": { "model": "inverse", "a": 13460, "b": 0.44418, "min_kohm": 5.76, "max_kohm": 66.5 },
@@ -26,7 +27,7 @@
     ]
   },
   "device": {
-    "vinAbs": 36, "iRated": 6, "vref": 1.0, "tonMin": 70, "toffMin": 65, "rdsHS": 82, "rdsLS": 45, "icl": 8.9,
+    "vinAbs": 36, "iRated": 6, "vref": 1.0, "tonMin": 70, "toffMin": 65, "rdsHS": 82, "rdsLS": 45, "rdsHS25": 41, "rdsLS25": 21, "rdsTHot": 150, "icl": 8.9,
     "fMax": 2200, "fMin": 200, "rthja": 25, "tjMax": 150, "taRating": 125, "tsw": 10, "qg": 3, "iq": 0,
     "gm": 10, "ro": 1000, "rc": 0.9, "cc": 18, "cp": 0.3, "slope": 0.6, "intPole": 600, "p8": 230, "p9": 130,
     "minOnValley": 60, "pkvy": 1.3, "invRiNorm": 1.9310086239220097, "cinIC": 10

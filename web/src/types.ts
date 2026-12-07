@@ -17,6 +17,8 @@ export interface PresetSummary {
   control: string;
   source: string;
   notes: string[];
+  comp: "internal" | "external";
+  topologyLabel: string;
   defaults: Params;
 }
 
@@ -50,6 +52,7 @@ export interface Section {
   tag?: string;
   fold?: boolean;
   tri?: string[];
+  note?: string;
   rows: Row[];
 }
 
@@ -62,10 +65,46 @@ export interface LoopCase {
   gm: number | null;
   valley: boolean;
   subharmonic: boolean;
+  frhp: number | null;
   gain: (number | null)[];
   phase: (number | null)[];
   zcl: (number | null)[];
   zol: (number | null)[];
+}
+
+export interface Inductor {
+  mfr: string;
+  pn: string;
+  series: string;
+  L: number;
+  dcr: number;
+  dcrMax: number | null;
+  srf: number | null;
+  isat: number;
+  isatDef: string;
+  irms20: number | null;
+  irms40: number | null;
+  source: string;
+  origin: string;
+}
+
+export interface Capacitor {
+  mfr: string;
+  pn: string;
+  type: "ceramic" | "polymer";
+  C: number;
+  V: number;
+  esr: number | null;
+  irms: number | null;
+  case: string;
+  bias: [number, number][];
+  source: string;
+  origin: string;
+}
+
+export interface Library {
+  inductors: Inductor[];
+  capacitors: Capacitor[];
 }
 
 export interface Wave {
@@ -90,6 +129,7 @@ export interface LossParts {
 
 export interface Analysis {
   preset: Omit<PresetSummary, "defaults">;
+  topology: "buck" | "boost" | "ibb";
   params: Params;
   sections: Section[];
   fields: Record<string, FieldSpec>;
@@ -103,6 +143,7 @@ export interface Analysis {
     expression: string;
     fsw: number;
     zTarget: number | null;
+    frhp: number | null;
   };
   step: {
     t: number[];
@@ -120,8 +161,41 @@ export interface Analysis {
   breakdown: Record<CaseKey, LossParts>;
   lossTable: Record<CaseKey, LossParts & { pic: number; pout: number; eff: number; D: number }>;
   window: { ton: Pt[]; toff: Pt[]; fsw: number; vinMin: number; vinMax: number; fMax: number };
-  opmap: { vin: number[]; iout: number[]; tj: [number, number, number][]; tjMax: number };
+  opmap: { vin: number[]; iout: number[]; tj: [number, number, number | null][]; tjMax: number };
   bom: string[][];
+  schematic: {
+    part: string;
+    topology: "buck" | "boost" | "ibb";
+    vout: string;
+    vin: string;
+    cin: string;
+    l: string;
+    cout: string;
+    rt: string;
+    rfbt: string;
+    rfbb: string;
+    rent: string;
+    renb: string;
+    cff: string | null;
+    r3: string | null;
+    c1: string | null;
+    c2: string | null;
+    rsc: string | null;
+    css: string | null;
+    diode: boolean;
+  };
+  needs: {
+    lMin: number;
+    lMax: number;
+    ipk: number;
+    isat: number;
+    irms: number;
+    coReq: number;
+    vCout: number;
+    vCin: number;
+    coutRms: number;
+  };
+  taEff: number;
   taMax: number;
   tjMax: number;
   iRated: number;

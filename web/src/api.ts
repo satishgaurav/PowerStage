@@ -1,4 +1,12 @@
-import type { Analysis, Design, McResult, Meta, PresetSummary, SweepResult } from "./types";
+import type {
+  Analysis,
+  Design,
+  Library,
+  McResult,
+  Meta,
+  PresetSummary,
+  SweepResult,
+} from "./types";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -38,6 +46,7 @@ const json = (body: unknown, signal?: AbortSignal): RequestInit => ({
 export const api = {
   presets: () => request<PresetSummary[]>("/api/presets"),
   meta: () => request<Meta>("/api/meta"),
+  library: () => request<Library>("/api/library"),
   analyze: (d: Design, signal?: AbortSignal) => request<Analysis>("/api/analyze", json(d, signal)),
   sweep: (
     body: { design: Design; key: string; start: number; stop: number; n: number; log: boolean },

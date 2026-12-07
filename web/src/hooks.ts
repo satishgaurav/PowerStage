@@ -13,6 +13,9 @@ export function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
+export const useLibrary = () =>
+  useQuery({ queryKey: ["library"], queryFn: api.library, staleTime: Infinity });
+
 export const usePresets = () =>
   useQuery({ queryKey: ["presets"], queryFn: api.presets, staleTime: Infinity });
 

@@ -137,7 +137,7 @@ def test_load_step_settles_to_closed_loop_dc_impedance():
     p = defaults("lm61460")
     feat = preset("lm61460")["features"]
     fsw = rt_to_fsw(feat, p["rt"])
-    s = dynamics.load_step(p, feat, "pcm_internal", 12, fsw, 45e3, 2.0)
+    s = dynamics.load_step(p, lambda ff: control.loop("pcm_internal", p, feat, 12, fsw, ff), fsw, 45e3, 2.0)
     # the capacitor alone would droop 2 A / (2π · 45 kHz · 88 µF) ≈ 80 mV; the loop answers within that order
     assert -0.15 < s["peak"] < -0.02
     assert abs(s["v"][-1]) < 0.2 * abs(s["peak"] * 1e3)
@@ -167,3 +167,120 @@ def test_sweep_and_monte_carlo():
     st = mc["stats"]["voutSet"]
     assert st["min"] < 1.0 < st["max"]
     assert sum(mc["pmHist"]["counts"]) == 30
+
+
+# -- electrothermal: R_DS(on) follows T_J ---------------------------------------------------------------
+
+def test_rds_line_and_tj_solve():
+    from powerstage import topology as tp
+    p = defaults("lm61460")
+    assert tp.rds(p, "hs", 25) == pytest.approx(0.041)
+    assert tp.rds(p, "hs", 150) == pytest.approx(0.082)
+    assert tp.rds(p, "ls", None) == pytest.approx(0.045)  # no T_J: the hot maximum
+    tj, loss = tp.solve_tj("buck", p, {}, 12, 400e3, 6, 25)
+    assert tj == pytest.approx(25 + loss["pic"] * p["rthja"], abs=0.05)  # self-consistent
+    assert 25 < tj < 150
+    hot = dict(p, rthja=200)  # a board that cannot remove the heat runs away
+    assert tp.solve_tj("buck", hot, {}, 12, 400e3, 6, 85)[0] == math.inf
+
+
+def test_generic_model_is_workbook_plus_ridley_pole():
+    """The generic current-mode model with the LM61460 internal network matches TI's workbook model except for
+    Ridley's modulator-pole correction, which the workbook leaves out."""
+    from powerstage.control import pcm
+    p = defaults("lm61460")
+    feat = {**preset("lm61460")["features"], "comp": "internal", "slope_internal": True}
+    fsw = rt_to_fsw(feat, p["rt"])
+    f = np.array([10.0, 100.0, 1e3, 3e4])
+    a, _ = control.loop("pcm_internal", p, feat, 12, fsw, f)
+    b, m = control.loop("pcm", p, feat, 12, fsw, f, "buck")
+    diff = 20 * np.log10(abs(b) / abs(a))
+    assert abs(diff[0]) < 0.3 and abs(diff[1]) < 0.3
+    # at 30 kHz: the ratio of the two single-pole responses (the rest is the exact vs separated EA network)
+    fp0 = 1 / (2 * math.pi * m["cout"] * m["Rload"])
+    ridley = 20 * math.log10(abs(1 + 1j * 3e4 / fp0) / abs(1 + 1j * 3e4 / m["fp"]))
+    assert diff[3] == pytest.approx(ridley, abs=0.3)
+
+
+# -- boost: TPS55340 datasheet example (SLVSBD4 section 8.2.1) ---------------------------------------------
+
+def test_tps55340_datasheet_example():
+    from powerstage import topology as tp
+    from powerstage.analysis import fsw_to_rt
+    feat = preset("tps55340")["features"]
+    res = analyze({"preset": "tps55340"})
+    p = res["params"]
+    fsw = rt_to_fsw(feat, p["rt"])
+    assert fsw == pytest.approx(600e3, rel=0.01)  # RFREQ 78.7 kΩ for 600 kHz (Eq. 1)
+    assert row(res, "R_{T} for target")["value"][0] == pytest.approx(79.0, abs=0.8)  # "78.4 kΩ"
+    duty = row(res, "Duty cycle")["value"]  # V_IN max / nom / min
+    assert duty[0] == pytest.approx(51.0, abs=0.1) and duty[2] == pytest.approx(79.6, abs=0.1)  # 51 % and 80 %
+    assert row(res, "Inductor DC current")["value"] == pytest.approx(4.52, abs=0.01)
+    at600 = analyze({"preset": "tps55340", "params": {"rt": fsw_to_rt(feat, 600e3)}})  # 78.7 kΩ gives 603 kHz
+    assert row(at600, "L for ripple")["value"] == pytest.approx(7.53, abs=0.02)
+    lo = tp.op_point("boost", p, feat, 5, fsw)
+    assert lo["ripple"] == pytest.approx(0.663, abs=0.01)
+    assert lo["irms"] == pytest.approx(4.52, abs=0.01) and lo["ipk"] == pytest.approx(4.85, abs=0.01)
+    assert lo["cin_rms"] == pytest.approx(0.191, abs=0.003)
+    assert row(res, "C for ripple")["value"] == pytest.approx(8.8, abs=0.1)
+    assert row(res, "C for load step")["value"] == pytest.approx(11.05, abs=0.1)  # "11.1 µF"
+    assert row(res, "Output RMS ripple current")["value"] == pytest.approx(1.58, abs=0.01)
+    assert row(res, "Maximum output current")["value"] == pytest.approx(0.871, abs=0.005)
+    assert row(res, "R_{FBB} calculated")["value"][0] == pytest.approx(10.09, abs=0.01)  # R1 = 185.3k for R2 = 10k
+    for c in res["loop"]["cases"]:
+        assert c["pm"] > 45
+
+
+def test_tps55340_efficiency_matches_figure_8_3():
+    from powerstage import topology as tp
+    p, feat = defaults("tps55340"), preset("tps55340")["features"]
+    fsw = rt_to_fsw(feat, p["rt"])
+    for vin, io, ref in [(5, 0.4, 91.5), (5, 0.8, 87), (12, 0.4, 95.6), (12, 1.2, 95.7), (12, 2.0, 95.0)]:
+        eff = tp.solve_tj("boost", p, feat, vin, fsw, io, 25)[1]["eff"] * 100
+        assert eff == pytest.approx(ref, abs=1.0)
+
+
+def test_tps7h4003_efficiency_matches_figures_6_18_and_6_25():
+    from powerstage import topology as tp
+    base = defaults("tps7h4003")
+    for fsw, L, dcr, pts in [(100e3, 10, 6.8, [(2, 93), (10, 84), (18, 73)]),
+                             (500e3, 1, 0.93, [(2, 86.5), (10, 80), (18, 71.5)])]:
+        p = dict(base, vinNom=5, vinMin=5, vinMax=5, vout=1, L=L, Lder=L, dcr=dcr)
+        for io, ref in pts:
+            eff = tp.solve_tj("buck", p, {}, 5, fsw, io, 25)[1]["eff"] * 100
+            assert eff == pytest.approx(ref, abs=2.5)
+
+
+# -- inverting buck-boost ----------------------------------------------------------------------------------
+
+def test_inverting_buck_boost():
+    from powerstage import topology as tp
+    res = analyze({"preset": "lm61460_ibb"})
+    p, feat = res["params"], preset("lm61460_ibb")["features"]
+    assert tp.duty("ibb", p, feat, 12) == pytest.approx(5 / 17)
+    op = tp.op_point("ibb", p, feat, 8, 400e3)
+    assert op["il"] == pytest.approx(3 + 5 * 3 / (0.88 * 8))  # I_L = I_OUT + I_IN
+    assert all(c["status"] == "ok" for c in res["checks"]), [c for c in res["checks"] if c["status"] != "ok"]
+    stress = next(c for c in res["checks"] if c["title"].startswith("IC voltage"))
+    assert "21" in stress["detail"]  # V_IN max + |V_OUT| = 16 + 5
+    # turn-on is referred to V_IN: the EN divider spans V_IN + |V_OUT|
+    assert row(res, "Turn-on voltage")["value"] == pytest.approx(1.263 * (255 + 30.1) / 30.1 - 5, abs=1e-3)
+    assert 6 < row(res, "Turn-on voltage")["value"] < 8  # starts below V_IN min 8 V
+
+
+# -- parts library -----------------------------------------------------------------------------------------
+
+def test_library_entries_carry_values_and_sources():
+    from powerstage.library import load
+    lib = load()
+    assert len(lib["inductors"]) >= 60 and len(lib["capacitors"]) >= 400
+    for p in lib["inductors"]:
+        assert p["L"] > 0 and p["dcr"] > 0 and p["isat"] > 0 and p["source"]
+    for c in lib["capacitors"]:
+        assert c["C"] > 0 and c["V"] > 0 and c["source"]
+    by_pn = {p["pn"]: p for p in lib["inductors"]}
+    # the two inductors the TPS7H4003-SEP efficiency curves were measured with (Coilcraft tables)
+    assert (by_pn["XAL1580-102ME_"]["L"], by_pn["XAL1580-102ME_"]["dcr"], by_pn["XAL1580-102ME_"]["isat"]) == (1.0, 0.93, 73.5)
+    assert (by_pn["XAL1510-103ME_"]["L"], by_pn["XAL1510-103ME_"]["dcr"]) == (10.0, 6.8)
+    kemet = {c["pn"]: c for c in lib["capacitors"]}
+    assert (kemet["T520D337M006ATE010"]["esr"], kemet["T520D337M006ATE010"]["irms"]) == (10.0, 4.7)

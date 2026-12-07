@@ -4,6 +4,7 @@ import { Header } from "./components/Header";
 import { LoopPanel, TransientPanel } from "./components/LoopPanels";
 import { LossPanel, ThermalPanel, WavePanel, WindowPanel } from "./components/PowerPanels";
 import { Rail } from "./components/Rail";
+import { SchematicPanel } from "./components/Schematic";
 import { MonteCarloPanel, SweepPanel } from "./components/StudyPanels";
 import { BomPanel, ChecksPanel, PresetNotes } from "./components/Summary";
 import { useAnalysis, usePresets, useResolvedTheme } from "./hooks";
@@ -66,6 +67,7 @@ export default function App() {
             <WindowPanel r={r} />
             <SweepPanel key={`sw-${r.preset.id}`} r={r} />
             <MonteCarloPanel key={`mc-${r.preset.id}`} r={r} />
+            <SchematicPanel r={r} />
             <BomPanel r={r} />
             <p className="text-xs text-muted">
               PowerStage {__APP_VERSION__}. Loop models are first-order approximations of the

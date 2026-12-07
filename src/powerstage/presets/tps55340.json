@@ -1,0 +1,55 @@
+{
+  "id": "tps55340",
+  "name": "TPS55340",
+  "vendor": "Texas Instruments",
+  "title": "TPS55340 5-A, 40-V integrated-switch boost converter",
+  "topology": "boost",
+  "control": "pcm",
+  "source": "TPS55340 datasheet SLVSBD4 (Electrical Characteristics 6.5, sections 7.3 and 8.2.1)",
+  "notes": [
+    "Non-synchronous boost: integrated 40-V low-side switch, external Schottky rectifier, external Type 2 compensation (R3, C4, C5).",
+    "Defaults reproduce the datasheet boost example: 5 V to 12 V in, 24 V / 0.8 A out, 600 kHz, 10 µH, 3 × 4.7 µF (≈10.2 µF after DC bias).",
+    "Current sense: R_SENSE 15 mΩ equivalent, so g_m,ps = 1/R_SENSE. The datasheet's slope-compensation equation (Eq. 5) is not legible in the PDF, so the sampling double pole is not modelled.",
+    "With the datasheet's R3 = 2.55 kΩ / C4 = 100 nF the model crosses near 11 kHz at 5 V in, not the 6 kHz TI measured: the model's power-stage gain at 6 kHz is 31 dB against the 24.8 dB in datasheet Figure 8-2.",
+    "RDS(on): 60 mΩ typical at 25 °C to the 110 mΩ maximum over −40 °C to 150 °C (VIN 5 V). Switching-loss terms fitted to datasheet Figure 8-3 (5 V and 12 V in, within 0.6 points). RθJA is the JEDEC 43.3 °C/W.",
+    "Datasheet Figure 8-4 shows roughly a 0.75 V dip for the 400 mA load step; the linear model gives about 0.6 V."
+  ],
+  "features": {
+    "comp": "external",
+    "rectifier": "diode",
+    "rt": { "model": "power", "a": 57500, "b": -1.03, "min_kohm": 40, "max_kohm": 480 },
+    "uvlo": { "model": "ratio", "ven_rise": 1.08, "ven_fall": 0.92, "r_pd": 950 },
+    "soft_start": { "iss": 6, "v": 1.8, "hint": "Time for C_{SS} to reach 1.8 V and release the COMP clamp." },
+    "cff": true,
+    "cin_hf": "0.1 µF, 50 V",
+    "fixed_parts": []
+  },
+  "field_overrides": {
+    "rdsHS": { "label": "Switch R_{DS(on)} (hot, max)" },
+    "rdsHS25": { "label": "Switch R_{DS(on)} at 25 °C (typ)" },
+    "icl": { "label": "Switch current limit (min)" }
+  },
+  "device": {
+    "vinAbs": 32, "iRated": 5.25, "vref": 1.229, "tonMin": 77, "toffMin": 0, "dMax": 89, "vswMax": 40,
+    "rdsHS": 110, "rdsLS": 0, "rdsHS25": 60, "rdsLS25": 0, "rdsTHot": 150, "vd": 0.5, "icl": 5.25,
+    "fMax": 1200, "fMin": 90, "rthja": 43.3, "tjMax": 150, "taRating": 125, "tsw": 18, "qg": 8, "iq": 0.5,
+    "gmea": 360, "roea": 10, "coea": 0, "gmps": 66.67, "cinIC": 4.7
+  },
+  "defaults": {
+    "vinNom": 9, "vinMax": 12, "vinMin": 5, "vout": 24, "iout": 0.8, "etaEst": 0.85, "ripPct": 0.5, "dvPct": 4,
+    "ioh": 0.8, "iol": 0.4, "taMax": 85,
+    "fsw": 600, "rt": 78.7,
+    "kind": 0.3, "L": 10, "Lder": 10, "dcr": 27,
+    "coCer": 14.1, "coCerDer": 27.7, "coEl": 0, "coElDer": 0, "esr": 0,
+    "rff": 0, "cff": 0,
+    "fco": 6, "r3": 2.55, "c1": 100, "c2": 100,
+    "cinRipPct": 0.6, "cin": 10,
+    "rent": 100, "renb": 33,
+    "rfbt": 187, "rfbb": 10,
+    "css": 47
+  },
+  "tolerances": {
+    "L": [0.8, 1.2], "coCer": [0.8, 1.1], "gmea": [0.667, 1.222], "vref": [0.9797, 1.0203],
+    "r3": [0.99, 1.01], "c1": [0.9, 1.1], "rfbt": [0.99, 1.01], "rfbb": [0.99, 1.01]
+  }
+}

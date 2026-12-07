@@ -4,17 +4,20 @@
   "vendor": "Texas Instruments",
   "title": "TPS7H4003-SEP radiation-tolerant 3-V to 7-V, 18-A synchronous buck",
   "topology": "buck",
-  "control": "pcm_external",
+  "control": "pcm",
   "source": "TPS7H4003-SEP datasheet SLVSG41 (January 2022): Electrical Characteristics 6.5, sections 7.3 and 8.2",
   "notes": [
     "External Type 2 compensation (R3, C1, optional C2) on COMP; slope compensation set by RSC.",
     "Defaults reproduce the datasheet design example: 5 V to 1 V, 18 A, 500 kHz, 2 mF / 2 mΩ output.",
-    "RDS(on) are the 125 °C maximums at VIN = 5 V. The switching-loss terms are estimates, not calibrated against measured curves."
+    "Loss model fitted to the 25 °C efficiency curves (Figures 6-18 and 6-25, 5 V to 1 V at 100 and 500 kHz, within 2 points): t_sw 85 ns is an effective value that also covers dead time, body-diode recovery and inductor core loss; RθJA 8 °C/W is what the EVM curves imply. The JEDEC RθJA is 23.7 °C/W: enter your own board's value.",
+    "RDS(on) at VIN = 5 V: 17 / 9 mΩ typical at 25 °C to the 23 / 15 mΩ maximum at 125 °C (datasheet 6.5)."
   ],
   "features": {
+    "comp": "external",
+    "rectifier": "sync",
     "rt": { "model": "power", "a": 223260, "b": -1.159, "min_kohm": 73.2, "max_kohm": 1070 },
     "uvlo": { "model": "current", "ven_rise": 1.14, "ven_fall": 1.11, "ip": 6.1, "ih": 3.0 },
-    "soft_start": { "iss": 2.5, "k": 0.8 },
+    "soft_start": { "iss": 2.5, "k": 0.8, "hint": "10 % to 90 % of V_{OUT} (datasheet Eq. 5)." },
     "cout_rules": "generic",
     "l_ripple_at": "max",
     "slope_comp": { "a": 24000, "b": 1040, "c": 30 },
@@ -26,8 +29,8 @@
     ]
   },
   "device": {
-    "vinAbs": 7, "iRated": 18, "vref": 0.605, "tonMin": 235, "toffMin": 0, "rdsHS": 23, "rdsLS": 15, "icl": 27,
-    "fMax": 1000, "fMin": 100, "rthja": 23.7, "tjMax": 125, "taRating": 125, "tsw": 8, "qg": 10, "iq": 4,
+    "vinAbs": 7, "iRated": 18, "vref": 0.605, "tonMin": 235, "toffMin": 0, "rdsHS": 23, "rdsLS": 15, "rdsHS25": 17, "rdsLS25": 9, "rdsTHot": 125, "icl": 27,
+    "fMax": 1000, "fMin": 100, "rthja": 8, "tjMax": 125, "taRating": 125, "tsw": 85, "qg": 10, "iq": 4,
     "gmea": 1800, "roea": 7, "coea": 20, "gmps": 40, "cinIC": 4.7
   },
   "defaults": {

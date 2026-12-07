@@ -5,8 +5,6 @@ import math
 
 import numpy as np
 
-from . import control
-
 TAU = 2 * math.pi
 
 
@@ -51,9 +49,9 @@ def zout_open(p: dict, f: np.ndarray) -> np.ndarray:
     return 1 / y
 
 
-def load_step(p: dict, feat: dict, ctrl: str, vin: float, fsw: float, fc: float, di: float) -> dict:
+def load_step(p: dict, tfun, fsw: float, fc: float, di: float) -> dict:
     """V_OUT deviation for a load-current step of di amps, from the closed-loop output impedance (linear model:
-    no current-limit or inductor slew limits)."""
+    no current-limit or inductor slew limits). tfun(f) returns the loop gain and its model."""
     span = 15 / fc if math.isfinite(fc) and fc > 0 else 2e-3
     n = 8192
     df = 1 / span
@@ -61,7 +59,7 @@ def load_step(p: dict, feat: dict, ctrl: str, vin: float, fsw: float, fc: float,
         n *= 2
     f = np.arange(n // 2 + 1) * df
     f[0] = df * 1e-3
-    t_loop, _ = control.loop(ctrl, p, feat, vin, fsw, f)
+    t_loop, _ = tfun(f)
     zcl = zout_open(p, f) / (1 + t_loop)
     h = np.fft.irfft(zcl, n=n) * n * df  # impulse response of Zcl
     dt = 1 / (n * df)
@@ -83,6 +81,6 @@ def load_step(p: dict, feat: dict, ctrl: str, vin: float, fsw: float, fc: float,
             "settle": settle, "di": di}
 
 
-def zout_curves(p: dict, feat: dict, ctrl: str, vin: float, fsw: float, f: np.ndarray, t_loop: np.ndarray) -> dict:
+def zout_curves(p: dict, f: np.ndarray, t_loop: np.ndarray) -> dict:
     zo = zout_open(p, f)
     return {"open": np.abs(zo), "closed": np.abs(zo / (1 + t_loop))}

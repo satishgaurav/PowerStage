@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from .. import __version__
 from ..analysis import SCALARS, analyze
 from ..fields import FIELDS
+from ..library import load as load_library
 from ..presets import defaults, presets, summary
 from ..studies import monte_carlo, sweep
 
@@ -73,6 +74,10 @@ def create_app(web_dist: str | None = WEB_DIST) -> FastAPI:
     @app.get("/api/meta")
     def meta() -> dict:
         return {"fields": FIELDS, "scalars": {k: {"label": v[0], "unit": v[1]} for k, v in SCALARS.items()}}
+
+    @app.get("/api/library")
+    def library() -> dict:
+        return load_library()
 
     @app.post("/api/analyze")
     def run_analyze(design: dict) -> dict:

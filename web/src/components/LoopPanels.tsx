@@ -85,6 +85,7 @@ export function LoopPanel({ r }: { r: Analysis }) {
         data: [
           { xAxis: L.fsw / 2, label: { formatter: "fsw/2" } },
           { xAxis: L.fsw / 5, label: { formatter: "fsw/5" } },
+          ...(L.frhp ? [{ xAxis: L.frhp, label: { formatter: "RHP zero (VIN min)" } }] : []),
           ...(key === "gain"
             ? [{ yAxis: 0, label: { formatter: "0 dB", position: "insideStartTop" } }]
             : [{ yAxis: 45, label: { formatter: "45°", position: "insideStartTop" } }]),

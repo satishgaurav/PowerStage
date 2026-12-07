@@ -1,0 +1,51 @@
+{
+  "id": "lm61460_ibb",
+  "name": "LM61460 inverting buck-boost",
+  "vendor": "Texas Instruments",
+  "title": "LM61460 as an inverting buck-boost (negative output)",
+  "topology": "ibb",
+  "control": "pcm",
+  "source": "LM61460 datasheet and TI's LM61460 Design Tool constants; example design by PowerStage (not from a TI document)",
+  "notes": [
+    "The IC's GND pin connects to −VOUT, so the IC sees VIN + |VOUT| and its current limit covers the inductor current I_OUT + I_IN.",
+    "Loop: current-mode inverting buck-boost power stage (right-half-plane zero) with the LM61460's internal compensation network from TI's workbook (gm 10 µS, RC 0.9 MΩ, CC 18 pF, CP 0.3 pF, internal poles).",
+    "Example design, not a TI reference: verify the loop on hardware."
+  ],
+  "features": {
+    "comp": "internal",
+    "slope_internal": true,
+    "rectifier": "sync",
+    "rt": { "model": "inverse", "a": 13460, "b": 0.44418, "min_kohm": 5.76, "max_kohm": 66.5 },
+    "uvlo": { "model": "ratio", "ven_rise": 1.263, "hyst": 0.28 },
+    "soft_start": null,
+    "cff": true,
+    "cin_hf": "2 × 220 nF",
+    "fixed_parts": [
+      ["CBOOT", "Bootstrap capacitor", "0.1 µF", "10 V", ""],
+      ["CVCC", "VCC bypass", "1 µF", "10 V", ""],
+      ["CIO", "VIN to −VOUT bypass at the IC", "", "≥ VIN + |VOUT|", "The IC's own input capacitor"]
+    ]
+  },
+  "device": {
+    "vinAbs": 36, "iRated": 6, "vref": 1.0, "tonMin": 70, "toffMin": 65, "rdsHS": 82, "rdsLS": 45,
+    "rdsHS25": 41, "rdsLS25": 21, "rdsTHot": 150, "icl": 8.9,
+    "fMax": 2200, "fMin": 200, "rthja": 25, "tjMax": 150, "taRating": 125, "tsw": 10, "qg": 3, "iq": 0,
+    "gm": 10, "ro": 1000, "rc": 0.9, "cc": 18, "cp": 0.3, "slope": 0.6, "intPole": 600, "p8": 230, "p9": 130,
+    "invRiNorm": 1.9310086239220097, "cinIC": 10
+  },
+  "defaults": {
+    "vinNom": 12, "vinMax": 16, "vinMin": 8, "vout": 5, "iout": 3, "etaEst": 0.88, "ripPct": 1, "dvPct": 3,
+    "ioh": 3, "iol": 1.5, "taMax": 85,
+    "fsw": 400, "rt": 33.2,
+    "kind": 0.6, "L": 3.3, "Lder": 3.3, "dcr": 10,
+    "coCer": 330, "coCerDer": 20, "coEl": 0, "coElDer": 0, "esr": 0,
+    "rff": 1, "cff": 100, "fco": 12,
+    "cinRipPct": 2, "cin": 22,
+    "rent": 255, "renb": 30.1,
+    "rfbt": 100, "rfbb": 24.9
+  },
+  "tolerances": {
+    "L": [0.8, 1.2], "coCer": [0.8, 1.1], "rc": [0.85, 1.15], "cc": [0.95, 1.05],
+    "vref": [0.99, 1.01], "rfbt": [0.99, 1.01], "rfbb": [0.99, 1.01]
+  }
+}
