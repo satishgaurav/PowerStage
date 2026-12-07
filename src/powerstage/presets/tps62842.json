@@ -1,0 +1,183 @@
+{
+  "id": "tps62842",
+  "name": "TPS62842",
+  "vendor": "Texas Instruments",
+  "ic_label": "TPS62842",
+  "title": "TPS62842 1.8-V to 6.5-V, 750-mA, 60-nA IQ step-down converter (DGR package)",
+  "topology": "buck",
+  "control": "dcs",
+  "source": "TPS6284x datasheet SLVSEC6D (Recommended Operating Conditions 7.3, Electrical Characteristics 7.5, Table 1, sections 8.3, 8.4 and 9.2)",
+  "notes": [
+    "DCS-Control: internally compensated, fixed 1.8 MHz in PWM (T_ON = V_OUT / V_IN · 556 ns). No RT, compensation, EN divider or soft-start parts: the output voltage is picked from 16 settings with one resistor on VSET.",
+    "Stability is guaranteed for effective L 1.51–2.9 µH and effective C_OUT 3–40 µF; TI's application uses 2.2 µH (Murata DFE201612E-2R2M, 116 mΩ) with 10 µF and 4.7 µF at the input and expects the capacitor to lose up to 50 % to DC bias.",
+    "Results cover forced-PWM (CCM) operation. In power-save mode the part runs down to 1 µA with 60 nA quiescent current; that light-load region is not modelled.",
+    "Package DGR (HVSSOP-8): RDS(on) 460/200 mΩ typical to 630/270 mΩ maximum (VIN 3.6 V, −40 to 85 °C); RθJA 54.4 °C/W (JEDEC). The WCSP (YBG) is 133.4 °C/W.",
+    "Loss terms fitted to datasheet Figure 24 (forced PWM, VIN 3.6 V, VOUT 0.8 / 1.2 / 1.8 / 3.3 V): 2.5 mA no-load PWM supply current (the electrical table gives 3 mA at VOUT 1.8 V) and t_sw 3 ns; within 1.1 points from 100 mA up."
+  ],
+  "features": {
+    "control_label": "DCS-Control",
+    "rectifier": "sync",
+    "rt": {
+      "model": "fixed",
+      "khz": 1800,
+      "ton_ns": 556
+    },
+    "uvlo": null,
+    "soft_start": null,
+    "cout_rules": "window",
+    "l_ripple_at": "max",
+    "lc_range": {
+      "L": [
+        1.51,
+        2.9
+      ],
+      "C": [
+        3,
+        40
+      ],
+      "note": "Effective values: after inductor tolerance and current derating, and capacitor tolerance and DC-bias derating."
+    },
+    "ilim_delay_ns": 50,
+    "vset": {
+      "table": [
+        [
+          1.8,
+          0
+        ],
+        [
+          2.0,
+          909
+        ],
+        [
+          2.2,
+          1740
+        ],
+        [
+          2.4,
+          2870
+        ],
+        [
+          2.5,
+          4320
+        ],
+        [
+          2.6,
+          6040
+        ],
+        [
+          2.7,
+          8450
+        ],
+        [
+          2.8,
+          11500
+        ],
+        [
+          2.9,
+          15800
+        ],
+        [
+          3.0,
+          21500
+        ],
+        [
+          3.1,
+          28700
+        ],
+        [
+          3.2,
+          38300
+        ],
+        [
+          3.3,
+          52300
+        ],
+        [
+          3.4,
+          71500
+        ],
+        [
+          3.49,
+          102000
+        ],
+        [
+          3.6,
+          267000
+        ]
+      ]
+    },
+    "no_loop_note": "DCS-Control is internally compensated and TI publishes no small-signal model, so there is no Bode plot or simulated load step for this part. Stability is guaranteed by the effective L (1.51–2.9 µH) and C_OUT (3–40 µF) ranges, checked above; the datasheet's Figures 49–52 show measured load transients.",
+    "cin_hf": "",
+    "fixed_parts": []
+  },
+  "field_overrides": {
+    "rdsHS": {
+      "label": "High-side R_{DS(on)} (max, 85 °C)"
+    },
+    "rdsLS": {
+      "label": "Low-side R_{DS(on)} (max, 85 °C)"
+    }
+  },
+  "device": {
+    "vinOpMin": 1.8,
+    "vinAbs": 6.5,
+    "iRated": 0.75,
+    "vref": 0.8,
+    "tonMin": 0,
+    "toffMin": 0,
+    "rdsHS": 630,
+    "rdsLS": 270,
+    "rdsHS25": 460,
+    "rdsLS25": 200,
+    "rdsTHot": 85,
+    "icl": 1.0,
+    "fMax": 1800,
+    "fMin": 1800,
+    "rthja": 54.4,
+    "tjMax": 125,
+    "taRating": 85,
+    "tsw": 3,
+    "qg": 0,
+    "iq": 2.5,
+    "cinIC": 1
+  },
+  "defaults": {
+    "vinNom": 5.0,
+    "vinMax": 5.5,
+    "vinMin": 4.2,
+    "vout": 3.3,
+    "iout": 0.75,
+    "ripPct": 1,
+    "dvPct": 3,
+    "ioh": 0.5,
+    "iol": 0.05,
+    "taMax": 85,
+    "kind": 0.35,
+    "L": 2.2,
+    "Lder": 2.2,
+    "dcr": 116,
+    "coCer": 10,
+    "coCerDer": 50,
+    "coEl": 0,
+    "coElDer": 0,
+    "esr": 0,
+    "cinRipPct": 2,
+    "cin": 4.7,
+    "fsw": 1800,
+    "rt": 0,
+    "rfbt": 0,
+    "rfbb": 0,
+    "cff": 0,
+    "rff": 0
+  },
+  "tolerances": {
+    "L": [
+      0.8,
+      1.2
+    ],
+    "coCer": [
+      0.8,
+      1.2
+    ]
+  }
+}

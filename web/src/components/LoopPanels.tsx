@@ -27,8 +27,8 @@ const fTip = (f: number) => fHz(f, 1);
 export function LoopPanel({ r }: { r: Analysis }) {
   const snap = useSnapshot((s) => s.snap);
   const formulas = useView((s) => s.formulas);
-  const L = r.loop;
-  const snapNom = snap?.result.loop.cases.find((c) => c.k === "nom");
+  const L = r.loop!; // rendered only for parts with a loop model
+  const snapNom = snap?.result.loop?.cases.find((c) => c.k === "nom");
   const legend = [
     ...CASES.map((k, i) => ({ label: CASE_LABEL[k], color: `var(--s${i + 1})` })),
     ...(snap ? [{ label: `${snap.label} (VIN nom)`, color: "var(--faint)", dash: true }] : []),
@@ -67,7 +67,7 @@ export function LoopPanel({ r }: { r: Analysis }) {
             name: `${snap.label}`,
             type: "line",
             showSymbol: false,
-            data: snap.result.loop.f.map((f, j) => [f, snapNom[key][j]]),
+            data: L.f.map((f, j) => [f, snapNom[key][j]]),
             lineStyle: { width: 1.5, color: c.faint, type: "dashed" },
             itemStyle: { color: c.faint },
           },
@@ -251,9 +251,10 @@ function tipFmt(unit: string) {
 
 export function TransientPanel({ r }: { r: Analysis }) {
   const snap = useSnapshot((s) => s.snap);
-  const st = r.step;
+  const st = r.step!; // rendered only for parts with a loop model
   const ok = Math.abs(st.peak) <= st.limit;
-  const snapNom = snap?.result.loop.cases.find((c) => c.k === "nom");
+  const snapNom = snap?.result.loop?.cases.find((c) => c.k === "nom");
+  const snapStep = snap?.result.step;
   return (
     <Panel
       id="step"
@@ -324,13 +325,13 @@ export function TransientPanel({ r }: { r: Analysis }) {
                   data: [{ yAxis: -st.limit }, { yAxis: st.limit }],
                 },
               },
-              ...(snap
+              ...(snap && snapStep
                 ? [
                     {
                       name: snap.label,
                       type: "line",
                       showSymbol: false,
-                      data: snap.result.step.t.map((t, i) => [t, snap.result.step.v[i]]),
+                      data: snapStep.t.map((t, i) => [t, snapStep.v[i]]),
                       lineStyle: { width: 1.5, color: c.faint, type: "dashed" },
                       itemStyle: { color: c.faint },
                     },
@@ -360,7 +361,7 @@ export function TransientPanel({ r }: { r: Analysis }) {
         deps={[r, snapNom]}
         build={(c) => {
           const b = base(c);
-          const L = r.loop;
+          const L = r.loop!;
           return {
             ...b.option,
             tooltip: { ...b.option.tooltip, formatter: tipFmt("mΩ") },
@@ -408,6 +409,19 @@ export function TransientPanel({ r }: { r: Analysis }) {
           };
         }}
       />
+    </Panel>
+  );
+}
+
+/** For internally compensated parts (e.g. DCS-Control) TI publishes no small-signal model: say so plainly. */
+export function NoLoopPanel({ r }: { r: Analysis }) {
+  return (
+    <Panel id="loop" title="Loop stability" sub={r.noLoop ?? ""}>
+      <p className="m-0 text-[12.5px] text-muted">
+        The stability checks for this part are the effective L and C<sub>OUT</sub> ranges in the
+        design steps. Sweep and Monte Carlo still cover ripple, efficiency, losses and junction
+        temperature.
+      </p>
     </Panel>
   );
 }

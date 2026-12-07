@@ -253,6 +253,24 @@ function BottomPins({ s, rail }: { s: S; rail: number }) {
       pin: "SS",
       node: (x) => <CapV x={x} y1={IC.y2} y2={rail} name="CSS" value={s.css} m={IC.y2 + 34} />,
     });
+  if (s.rset)
+    items.push({
+      pin: "VSET",
+      node: (x) =>
+        s.rset === "GND" ? (
+          <g>
+            <W
+              pts={[
+                [x, IC.y2],
+                [x, rail],
+              ]}
+            />
+            <Label x={x + 6} y={IC.y2 + 30} name="RSET" value="0 Ω (GND)" />
+          </g>
+        ) : (
+          <ResV x={x} y1={IC.y2} y2={rail} name="RSET" value={s.rset} at={IC.y2 + 34} />
+        ),
+    });
   if (s.rsc)
     items.push({
       pin: "RSC",
@@ -343,6 +361,23 @@ function Divider({
   );
 }
 
+/** Output sensed directly on a VOS pin (fixed-output parts with no divider). */
+function Vos({ x, yOut, y }: { x: number; yOut: number; y: number }) {
+  return (
+    <g>
+      <W
+        pts={[
+          [x, yOut],
+          [x, y],
+          [IC.x2, y],
+        ]}
+      />
+      <Dot x={x} y={yOut} />
+      <Pin x={IC.x2 - 6} y={y + 4} t="VOS" anchor="end" />
+    </g>
+  );
+}
+
 function EnDivider({ s, x, rail }: { s: S; x: number; rail: number }) {
   return (
     <g>
@@ -394,7 +429,11 @@ function Buck({ s }: { s: S }) {
       <Net x={940} y={125} t={`VOUT ${s.vout}`} anchor="end" />
       <CapV x={750} y1={135} y2={G} name="COUT" value={s.cout} side={-1} m={272} />
       <Dot x={750} y={135} />
-      <Divider s={s} x={840} yTop={135} yFb={195} rail={G} />
+      {s.rfbt ? (
+        <Divider s={s} x={840} yTop={135} yFb={195} rail={G} />
+      ) : (
+        <Vos x={840} yOut={135} y={195} />
+      )}
       <BottomPins s={s} rail={G} />
       <W
         pts={[

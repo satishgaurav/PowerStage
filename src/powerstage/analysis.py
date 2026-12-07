@@ -155,18 +155,30 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
         r["fMaxToff"] = min((1 - d_of["min"]) / toff, f_max) if toff > 0 else math.nan
         ton_fx = "f = D_{min} / t_{ON,min}, D_{min} at V_{IN,max}; capped at f_{max}"
         toff_fx = "f = (1 − D_{max}) / t_{OFF,min}, D_{max} at V_{IN,min}"
-    direct = feat["rt"]["model"] == "direct"  # topology exploration: no RT resistor, f_SW is typed in
+    fixed = feat["rt"]["model"] == "fixed"  # the IC sets f_SW itself (e.g. DCS-Control on-time timer)
+    direct = fixed or feat["rt"]["model"] == "direct"  # no RT resistor
     if not direct:
         rt_calc = fsw_to_rt(feat, p["fsw"] * 1e3)
         rt_fx, fsw_fx = rt_formula(feat)
-    fsw = p["fsw"] * 1e3 if direct else rt_to_fsw(feat, p["rt"])
+    fsw = feat["rt"]["khz"] * 1e3 if fixed else p["fsw"] * 1e3 if direct else rt_to_fsw(feat, p["rt"])
     r["fsw"] = fsw
-    freq_rows = [out("Max f_{SW} at V_{IN} max (on-time limit)", r["fMaxTon"] / 1e3, "kHz", 0, ton_fx,
-                     ok(fsw <= r["fMaxTon"] * 1.001))]
+    freq_rows = []
+    if ton > 0:
+        freq_rows.append(out("Max f_{SW} at V_{IN} max (on-time limit)", r["fMaxTon"] / 1e3, "kHz", 0, ton_fx,
+                             ok(fsw <= r["fMaxTon"] * 1.001)))
     if toff > 0:
         freq_rows.append(out("Max f_{SW} at V_{IN} min (off-time limit)", r["fMaxToff"] / 1e3, "kHz", 0, toff_fx,
                              "bad" if r["fMaxToff"] < p["fMin"] * 1e3 else ok(fsw <= r["fMaxToff"] * 1.001)))
-    freq_rows.append(inp("fsw"))
+    if fixed:
+        k_on = feat["rt"]["ton_ns"]
+        freq_rows += [
+            out("Switching frequency (set by the IC)", fsw / 1e3, "kHz", 0,
+                f"T_{{ON}} = V_{{OUT}} / V_{{IN}} · {k_on:g} ns, so f_{{SW}} = 1 / {k_on:g} ns in PWM",
+                hint="PWM at moderate and heavy load; in power-save mode the frequency falls with the load."),
+            out("On-time", [vo / vins[k] * k_on for k in ORDER], "ns", 0, f"T_{{ON}} = V_{{OUT}} / V_{{IN}} · {k_on:g} ns"),
+        ]
+    else:
+        freq_rows.append(inp("fsw"))
     if not direct:
         freq_rows += [
             out("R_{T} for target, nearest E96", [rt_calc, eseries.nearest(rt_calc)], "kΩ", [2, 1], rt_fx,
@@ -175,7 +187,7 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
             inp("rt"),
             out("Resulting f_{SW}", fsw / 1e3, "kHz", 1, fsw_fx, ok(p["fMin"] * 1e3 * 0.99 <= fsw <= f_max * 1.01)),
         ]
-    if buck:
+    if buck and ton > 0:
         ton_vmax = (io * rdc + vo) / (p["vinMax"] - io * rhs) / fsw
         freq_rows.append(out("On-time at V_{IN} max", ton_vmax * 1e9, "ns", 0,
                              "t_{ON} = (V_{OUT} + I_{OUT}·DCR) / ((V_{IN,max} − I_{OUT}·R_{DS,HS}) · f_{SW})",
@@ -193,7 +205,7 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
             out("Lowest V_{OUT} at V_{IN} max", vout_min, "V", 3, "V_{OUT,min} = V_{IN,max} · t_{ON,min} · f_{SW}",
                 ok(vout_min <= vo)),
         ]
-    else:
+    elif not buck:
         d_fx = ("D = (V_{OUT} + V_{D} − V_{IN}) / (V_{OUT} + V_{D})" if topo == "boost"
                 else "D = (|V_{OUT}| + V_{D}) / (V_{IN} + |V_{OUT}| + V_{D})")
         d_lim = p.get("dMax", 100) / 100
@@ -204,7 +216,7 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
                 "ok" if d_of["max"] / fsw >= ton else "warn"),
         ]
     sections.append({"id": "freq", "title": "Switching frequency", "rows": freq_rows,
-                     "tri": None if buck else ["V_{IN} max", "nom", "min"]})
+                     "tri": None if buck and not fixed else ["V_{IN} max", "nom", "min"]})
 
     # 3. inductor
     ops = {k: tp.op_point(topo, p, feat, v, fsw) for k, v in vins.items()}
@@ -333,6 +345,14 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
                 out("C for stability (C03)", c03, "µF", 1,
                     "C03(µF) = 5250 · f_{SW}(kHz)^{−0.5} / min(V_{OUT}, 14)^{0.85}"),
             ]
+        elif feat.get("cout_rules") == "window":  # internally compensated: the datasheet's C_OUT range governs
+            c_win = feat["lc_range"]["C"][0]
+            co_req = max(c_win, c_rip)
+            co_rows += [
+                out("C for ripple", c_rip, "µF", 2, "C_{OUT} > ΔI_{L,max} / (8 · f_{SW} · ΔV_{OUT,ripple})"),
+                out("C from the stable range (minimum)", c_win, "µF", 1, "datasheet Recommended Operating Conditions",
+                    hint="The transient response is set by the internal control; see the datasheet's load-transient plots."),
+            ]
         else:
             c_tr = 2 * di / (fsw * dv_tr) * 1e6
             co_req = max(c_tr, c_rip)
@@ -402,7 +422,7 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
         comp_rows.append(inp("cff"))
         sections.append({"id": "comp", "title": "Loop compensation (Type 2)", "rows": comp_rows})
         r["frhp"] = comp["frhp"]
-    else:
+    elif ctrl != "dcs":  # internally compensated DCS-type parts have no feedforward network
         z3 = 1 / (TAU * p["rfbt"] * 1e3 * p["cff"] * 1e-12) if p["cff"] > 0 else math.inf
         ff_rows = [inp("rff"), inp("cff"),
                    out("C_{FF} zero", z3 / 1e3, "kHz", 1, "f_{Z} = 1 / (2π · R_{FBT} · C_{FF})"),
@@ -501,19 +521,33 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
         sections.append({"id": "uvlo", "title": "UVLO divider", "tag": "optional", "rows": uv_rows,
                          "note": "EN is referenced to the IC ground, which is −V_{OUT} in an inverting buck-boost." if topo == "ibb" else None})
 
-    # 8. feedback divider
-    rfbb_calc = p["rfbt"] * p["vref"] / (vo - p["vref"]) if vo > p["vref"] else math.inf
-    vset = p["vref"] * (1 + p["rfbt"] / p["rfbb"])
-    verr = (vset / vo - 1) * 100
-    r.update(voutSet=vset, voutErr=verr)
-    sections.append({"id": "fb", "title": "Output voltage divider", "rows": [
-        inp("rfbt"),
-        out("R_{FBB} calculated, E96", [rfbb_calc, eseries.nearest(rfbb_calc)], "kΩ", [2, 2],
-            "R_{FBB} = R_{FBT} × V_{REF} / (V_{OUT} − V_{REF})", suggest=("rfbb", eseries.nearest(rfbb_calc))),
-        inp("rfbb"),
-        out("Resulting V_{OUT}", vset, "V", 4, "V_{OUT} = V_{REF} × (1 + R_{FBT} / R_{FBB})", "ok" if abs(verr) <= 1 else "warn"),
-        out("Setpoint error", verr, "%", 2, "(V_{OUT,set} / V_{OUT} − 1) × 100"),
-    ]})
+    # 8. feedback divider, or an output voltage picked from the IC's table with one resistor (VSET)
+    vtab = feat.get("vset")
+    if vtab:
+        vset, rset = min(vtab["table"], key=lambda e: abs(e[0] - vo))
+        verr = (vset / vo - 1) * 100
+        r.update(voutSet=vset, voutErr=verr, rset=rset)
+        sections.append({"id": "fb", "title": "Output voltage selection (VSET)", "rows": [
+            out("Nearest available V_{OUT}", vset, "V", 2, "one of the IC's fixed settings, chosen by R_{SET} to GND",
+                "ok" if abs(verr) < 0.01 else "bad",
+                hint=f"Available: {', '.join(f'{v:g}' for v, _ in vtab['table'])} V."),
+            out("R_{SET} (E96, 1 %, ±200 ppm/°C)", rset / 1e3, "kΩ", 3, "datasheet Table 1; 0 means VSET to GND",
+                hint="Keep VSET free of more than 100 pF and of leakage: the IC reads R_{SET} once at start-up."),
+        ]})
+    else:
+        rfbb_calc = p["rfbt"] * p["vref"] / (vo - p["vref"]) if vo > p["vref"] else math.inf
+        vset = p["vref"] * (1 + p["rfbt"] / p["rfbb"])
+        verr = (vset / vo - 1) * 100
+        r.update(voutSet=vset, voutErr=verr)
+    if not vtab:
+        sections.append({"id": "fb", "title": "Output voltage divider", "rows": [
+          inp("rfbt"),
+          out("R_{FBB} calculated, E96", [rfbb_calc, eseries.nearest(rfbb_calc)], "kΩ", [2, 2],
+              "R_{FBB} = R_{FBT} × V_{REF} / (V_{OUT} − V_{REF})", suggest=("rfbb", eseries.nearest(rfbb_calc))),
+          inp("rfbb"),
+          out("Resulting V_{OUT}", vset, "V", 4, "V_{OUT} = V_{REF} × (1 + R_{FBT} / R_{FBB})", "ok" if abs(verr) <= 1 else "warn"),
+          out("Setpoint error", verr, "%", 2, "(V_{OUT,set} / V_{OUT} − 1) × 100"),
+      ]})
 
     # 9. soft-start
     ss = feat.get("soft_start")
@@ -527,6 +561,27 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
                 hint=ss.get("hint", "")),
         ]})
         r["tss"] = tss
+
+    # stability window of internally compensated hysteretic / DCS-type parts
+    lc = feat.get("lc_range")
+    if lc:
+        lo_l, hi_l = lc["L"]
+        lo_c, hi_c = lc["C"]
+        sections.append({"id": "lcwin", "title": "Stability (internal compensation)", "rows": [
+            out("Effective inductance", p["Lder"], "µH", 2, f"datasheet range {lo_l:g} to {hi_l:g} µH",
+                ok(lo_l <= p["Lder"] <= hi_l)),
+            out("Effective output capacitance", co_eff, "µF", 1, f"datasheet range {lo_c:g} to {hi_c:g} µF, after DC bias",
+                ok(lo_c <= co_eff <= hi_c)),
+        ], "note": lc.get("note")})
+    dly = feat.get("ilim_delay_ns")
+    if dly:
+        ipk_dyn = p["icl"] + (p["vinMax"] - vo) / (p["Lder"] * 1e-6) * dly * 1e-9
+        r["ipkDyn"] = ipk_dyn
+        for sct in sections:
+            if sct["id"] == "ind":
+                sct["rows"].append(out("Peak current in current limit (with delay)", ipk_dyn, "A", 3,
+                                       f"I_{{peak}} = I_{{LIMF}} + (V_{{IN}} − V_{{OUT}}) / L · {dly:g} ns",
+                                       hint="Rate I_{sat} above this for overload and short circuit."))
 
     # 10. losses and junction temperature at the maximum ambient (R_DS(on) follows T_J)
     tjs = {k: tp.solve_tj(topo, p, feat, vins[k], fsw, io, p["taMax"]) for k in CASES}
@@ -562,20 +617,30 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
 
     # device constants and models (folded)
     dev_keys = ["vinAbs", "iRated", "vref", "tonMin", "toffMin", "rdsHS", "rdsLS", "icl", "fMax", "fMin", "cinIC"]
+    if vtab:
+        dev_keys.remove("vref")
+    if fixed:
+        dev_keys = [k for k in dev_keys if k not in ("tonMin", "toffMin", "fMax", "fMin")]
+    if "vinOpMin" in p:
+        dev_keys.insert(0, "vinOpMin")
     if diode:
         dev_keys = [k for k in dev_keys if k != "rdsLS"] + ["vd"]
     if "dMax" in p:
         dev_keys.append("dMax")
     if "vswMax" in p:
         dev_keys.append("vswMax")
-    if ctrl == "pcm_internal" or feat.get("comp") == "internal":
+    has_loop = ctrl != "dcs"
+    if not has_loop:
+        loop_keys = []
+    elif ctrl == "pcm_internal" or feat.get("comp") == "internal":
         loop_keys = ["gm", "ro", "rc", "cc", "cp", "slope", "intPole", "p8", "p9", "invRiNorm"]
         if ctrl == "pcm_internal":
             loop_keys += ["minOnValley", "pkvy"]
     else:
         loop_keys = ["gmea", "roea", "coea", "gmps"]
     sections.append({"id": "dev", "title": "Device constants", "fold": True, "rows": [inp(k) for k in dev_keys]})
-    sections.append({"id": "loopm", "title": "Loop model parameters", "fold": True, "rows": [inp(k) for k in loop_keys]})
+    if loop_keys:
+        sections.append({"id": "loopm", "title": "Loop model parameters", "fold": True, "rows": [inp(k) for k in loop_keys]})
     sections.append({"id": "therm", "title": "Loss model", "fold": True,
                      "rows": [inp(k) for k in ("taRating", "tsw", "qg", "iq")]})
 
@@ -587,7 +652,7 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
     def tfun(vin):
         return lambda ff: control.loop(ctrl, p, feat, vin, fsw, ff, topo)
 
-    for k in CASES:
+    for k in (CASES if has_loop else ()):
         t_loop, model = tfun(vins[k])(f)
         b = dynamics.bode(t_loop, f)
         z = dynamics.zout_curves(p, f, t_loop)
@@ -603,18 +668,19 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
                 ["Crossover", "|T(f_{c})| = 0 dB", fk(b["fc"])],
                 ["Phase margin", "∠T(f_{c})", f"{b['pm']:.1f}°" if math.isfinite(b["pm"]) else "—"],
             ]
-    pms = [c["pm"] if c["pm"] is not None else -math.inf for c in cases]
+    pms = [c["pm"] if c["pm"] is not None else -math.inf for c in cases] or [math.nan]
     fcs = [c["fc"] for c in cases if c["fc"] is not None]
     r["pmMin"] = min(pms)
     r["fcMin"] = min(fcs) if fcs else math.nan
     r["fcMax"] = max(fcs) if fcs else math.nan
-    expression = (pcm_internal if ctrl == "pcm_internal" else pcm).EXPRESSION
+    expression = (pcm_internal if ctrl == "pcm_internal" else pcm).EXPRESSION if has_loop else ""
 
-    worst_k = CASES[int(np.argmin(pms))]
-    step = dynamics.load_step(p, tfun(vins[worst_k]), fsw, cases[CASES.index(worst_k)]["fc"] or math.nan, di)
-    r["dvStep"] = abs(step["peak"])
+    worst_k = CASES[int(np.argmin(pms))] if has_loop else "nom"
+    step = (dynamics.load_step(p, tfun(vins[worst_k]), fsw, cases[CASES.index(worst_k)]["fc"] or math.nan, di)
+            if has_loop else None)
+    r["dvStep"] = abs(step["peak"]) if step else math.nan
     z_target = dv_tr / di * 1e3 if di > 0 else None
-    for s in sections:
+    for s in (sections if step else ()):
         if s["id"] == "cout":
             s["rows"].append(out("Load-step deviation (simulated)", r["dvStep"] * 1e3, "mV", 1,
                                  "from Z_{OUT,closed}(f) = Z_{OUT,open} / (1 + T); linear model",
@@ -622,7 +688,14 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
                                  hint=f"{di:g} A step at V_{{IN}} {worst_k}; see the load-step chart."))
 
     # -- checks ---------------------------------------------------------------------------------------------
-    if buck:
+    if buck and vtab:
+        lo, hi = vtab["table"][0][0], vtab["table"][-1][0]
+        check(ok(abs(verr) < 0.01), "Output voltage available",
+              f"{vo:g} V {'is' if abs(verr) < 0.01 else 'is not'} one of this variant's settings ({lo:g} to {hi:g} V)"
+              + ("." if abs(verr) < 0.01 else f"; nearest is {vset:g} V."))
+        if p["vinMin"] < vo:
+            check("warn", "Input below output", f"V_{{IN}} min {p['vinMin']:g} V is below V_{{OUT}}: the part runs in 100 % mode there.")
+    elif buck:
         check(ok(vo <= 0.95 * p["vinMin"] and vo >= p["vref"]), "Output voltage in range",
               f"{vo:.3g} V; allowed {p['vref']:.3g} V to {0.95 * p['vinMin']:.3g} V at V_{{IN}} min.")
         check("ok" if p["vinMax"] <= p["vinAbs"] else "bad", "Input voltage within rating",
@@ -642,15 +715,21 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
               f"V_{{IN}} + |V_{{OUT}}| = {stress:.3g} V across the IC against {p['vinAbs']:g} V.")
         check(ok(vo >= p["vref"]), "Output voltage in range", f"|V_{{OUT}}| {vo:.3g} V; at least {p['vref']:g} V.")
         check(ok(io <= io_cap), "Load within current limit", f"{io:.3g} A; {io_cap:.3g} A available at V_{{IN}} min.")
+    if "vinOpMin" in p:
+        check(ok(p["vinMin"] >= p["vinOpMin"]), "Input above the operating minimum",
+              f"V_{{IN}} min {p['vinMin']:g} V against {p['vinOpMin']:g} V (UVLO).")
     if "dMax" in p and not buck:
         check(ok(d_of["min"] <= p["dMax"] / 100), "Duty cycle below maximum",
               f"{d_of['min'] * 100:.1f} % at V_{{IN}} min against {p['dMax']:g} %.")
     toff_ok = toff == 0 or fsw <= r["fMaxToff"] * 1.001
     f_ok = fsw <= r["fMaxTon"] * 1.001 and toff_ok
-    check("ok" if f_ok else "warn", "Constant frequency across V_{IN}" if f_ok else "Frequency foldback or pulse skipping",
-          f"{fk(fsw)} against the on-time limit {fk(r['fMaxTon'], 0)}"
-          + (f" and off-time limit {fk(r['fMaxToff'], 0)}." if toff > 0 else "."))
-    if "lStab" in r:
+    if ton > 0 or toff > 0:
+        check("ok" if f_ok else "warn", "Constant frequency across V_{IN}" if f_ok else "Frequency foldback or pulse skipping",
+            f"{fk(fsw)} against the on-time limit {fk(r['fMaxTon'], 0)}"
+            + (f" and off-time limit {fk(r['fMaxToff'], 0)}." if toff > 0 else "."))
+    if lc:
+        pass  # the datasheet's L window (checked below) governs, not the ripple ratio
+    elif "lStab" in r:
         check("ok" if p["Lder"] >= l_min else ("warn" if p["Lder"] >= r["lStab"] else "bad"), "Inductance",
               f"{p['Lder']:.3g} µH derated; needs {l_min:.3g} µH.")
     else:
@@ -658,14 +737,20 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
               f"{p['Lder']:.3g} µH derated; {l_min:.3g} µH gives K = {p['kind']:g}.")
     lim = r.get("ilMax", p["icl"])
     check(ok(ipk_max < lim), "Peak current below limit", f"{ipk_max:.3g} A peak; limit {lim:.3g} A.")
+    if lc:
+        check(ok(lo_l <= p["Lder"] <= hi_l and lo_c <= co_eff <= hi_c), "L and C_{OUT} in the stable range",
+              f"{p['Lder']:g} µH and {co_eff:.3g} µF effective; datasheet allows {lo_l:g}–{hi_l:g} µH and {lo_c:g}–{hi_c:g} µF.")
     check(ok(co_eff >= co_req), "Output capacitance", f"{co_eff:.4g} µF effective; needs {co_req:.4g} µF.")
     check("ok" if v_ripple <= dv_rip else "warn", "Output ripple",
           f"{v_ripple * 1e3:.3g} mVpp against {dv_rip * 1e3:.3g} mVpp.")
     check(ok(p["cin"] >= cin_min), "Input capacitance", f"{p['cin']:.4g} µF; needs {cin_min:.4g} µF.")
     pm_st = "ok" if r["pmMin"] >= 45 else "warn" if r["pmMin"] >= 30 else "bad"
-    check(pm_st, "Phase margin", f"Lowest {r['pmMin']:.0f}° across V_{{IN}}; aim for 45° or more."
-          if math.isfinite(r["pmMin"]) else "No crossover found.")
-    if buck:
+    if has_loop:
+        check(pm_st, "Phase margin", f"Lowest {r['pmMin']:.0f}° across V_{{IN}}; aim for 45° or more."
+            if math.isfinite(r["pmMin"]) else "No crossover found.")
+    if not has_loop:
+        pass
+    elif buck:
         check("ok" if r["fcMax"] <= fsw / 5 else "warn", "Crossover below f_{SW}/5",
               f"Highest {fk(r['fcMax'])} against {fk(fsw / 5)}.")
     else:
@@ -676,12 +761,14 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
               f"V_{{IN}} {worst['k']}: {fk(worst['fc'])} against {fk(lim_fc)}.")
     if any(c["subharmonic"] for c in cases):
         check("bad", "Subharmonic oscillation risk", "Slope compensation is too weak for this L and duty cycle.")
-    check("ok" if r["dvStep"] <= dv_tr else "warn", "Load-step deviation",
-          f"{r['dvStep'] * 1e3:.3g} mV simulated for {di:g} A against {dv_tr * 1e3:.3g} mV.")
+    if step:
+        check("ok" if r["dvStep"] <= dv_tr else "warn", "Load-step deviation",
+            f"{r['dvStep'] * 1e3:.3g} mV simulated for {di:g} A against {dv_tr * 1e3:.3g} mV.")
     check("bad" if runaway or tj > p["tjMax"] else ("warn" if tj > p["tjMax"] - 10 else "ok"), "Junction temperature",
           "Thermal runaway at this ambient." if runaway
           else f"{tj:.0f} °C at {p['taMax']:g} °C ambient, {p_ic_max:.2f} W in the IC (R_{{DS(on)}} at T_{{J}}).")
-    check("ok" if abs(verr) <= 1 else "warn", "Feedback divider", f"Sets {vset:.4g} V ({verr:+.2f} %).")
+    if not vtab:
+        check("ok" if abs(verr) <= 1 else "warn", "Feedback divider", f"Sets {vset:.4g} V ({verr:+.2f} %).")
     if von is not None:
         check(ok(von <= p["vinMin"]), "UVLO turn-on", f"Starts at {von:.3g} V; V_{{IN}} min is {p['vinMin']:.3g} V.")
 
@@ -691,9 +778,10 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
         {"label": "Output", "value": f"{'−' if topo == 'ibb' else ''}{vo:g} V · {io:g} A"},
         {"label": "f_{SW}", "value": fk(fsw, 0)},
         {"label": "L / C_{OUT}", "value": f"{p['L']:g} µH · {co_eff:.4g} µF"},
-        {"label": "Crossover", "value": fk(r["fcMin"])},
-        {"label": "Phase margin", "value": f"{r['pmMin']:.0f}°" if math.isfinite(r["pmMin"]) else "—", "status": pm_st},
-        {"label": "Load step", "value": f"{r['dvStep'] * 1e3:.3g} mV", "status": "ok" if r["dvStep"] <= dv_tr else "warn"},
+        *([{"label": "Crossover", "value": fk(r["fcMin"])},
+           {"label": "Phase margin", "value": f"{r['pmMin']:.0f}°" if math.isfinite(r["pmMin"]) else "—", "status": pm_st},
+           {"label": "Load step", "value": f"{r['dvStep'] * 1e3:.3g} mV", "status": "ok" if r["dvStep"] <= dv_tr else "warn"}]
+          if has_loop else [{"label": "Control", "value": feat.get("control_label", "internal")}]),
         {"label": "Efficiency", "value": f"{eff_25 * 100:.1f} %"},
         {"label": "T_{J} max", "value": "runaway" if runaway else f"{tj:.0f} °C", "status": tj_st},
         {"label": "Checks", "value": f"{n_ok}/{len(checks)}",
@@ -712,10 +800,11 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
         "checks": checks, "kpis": kpis,
         "scalars": {k: num(v) for k, v in scalars(r, ops).items()},
         "loop": {"f": arr(f), "cases": cases, "equations": eq_rows, "expression": expression,
-                 "fsw": num(fsw), "zTarget": num(z_target), "frhp": num(r.get("frhp", math.inf))},
+                 "fsw": num(fsw), "zTarget": num(z_target), "frhp": num(r.get("frhp", math.inf))} if has_loop else None,
         "step": {"t": arr(step["t"]), "v": arr(step["v"]), "peak": num(step["peak"] * 1e3),
                  "tPeak": num(step["t_peak"] * 1e6), "settle": num(step["settle"] * 1e6), "di": di,
-                 "case": worst_k, "limit": num(dv_tr * 1e3)},
+                 "case": worst_k, "limit": num(dv_tr * 1e3)} if step else None,
+        "noLoop": None if has_loop else feat.get("no_loop_note", "This part has no published small-signal model."),
     }
     if not detail:
         return result
@@ -781,7 +870,7 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
                    "vinMax": p["vinMax"], "fMax": p["fMax"]},
         "opmap": {"vin": arr(mv), "iout": arr(mi), "tj": tj_map, "tjMax": p["tjMax"]},
         "bom": bom(pre, topo, p, r, fsw, ops, isat),
-        "schematic": schematic_values(pre, topo, p),
+        "schematic": schematic_values(pre, topo, p, r),
         # what a library part must meet (the parts picker filters on these)
         "needs": {"lMin": num(l_min), "lMax": num(max(2.2 * l_min, p["L"])), "ipk": num(ipk_max), "isat": num(isat),
                   "irms": num(max(o["irms"] for o in ops.values())), "coReq": num(co_req),
@@ -813,7 +902,8 @@ def bom(pre: dict, topo: str, p: dict, r: dict, fsw: float, ops: dict, isat: flo
     worst_cout = max(o["cout_rms"] for o in ops.values())
     rows = [
         ["CIN", "Input bulk capacitor", f"{p['cin']:g} µF", f"≥ {p['vinMax']:g} V", f"I_{{rms}} {r['icin']:.2f} A"],
-        ["CHF", "Input high-frequency capacitors", feat.get("cin_hf", ""), f"≥ {p['vinMax']:g} V", "Close to the VIN/PGND pins"],
+        *([["CHF", "Input high-frequency capacitors", feat["cin_hf"], f"≥ {p['vinMax']:g} V", "Close to the VIN/PGND pins"]]
+          if feat.get("cin_hf") else []),
         ["COUT", "Output capacitance",
          " + ".join(x for x in (f"{p['coCer']:g} µF ceramic" if p["coCer"] else "",
                                 f"{p['coEl']:g} µF bulk ({p['esr']:g} mΩ)" if p["coEl"] else "") if x) or "—",
@@ -827,10 +917,15 @@ def bom(pre: dict, topo: str, p: dict, r: dict, fsw: float, ops: dict, isat: flo
                      f"P {p.get('vd', 0) * p['iout']:.2f} W"])
     rows += [
         *([["RT", "Frequency set", f"{p['rt']:g} kΩ", "1 %", f"f_{{SW}} {fk(fsw)}"]]
-          if feat["rt"]["model"] != "direct" else []),
-        ["RFBT", "Feedback top", f"{p['rfbt']:g} kΩ", "1 %", ""],
-        ["RFBB", "Feedback bottom", f"{p['rfbb']:g} kΩ", "1 %", f"V_{{OUT}} {r['voutSet']:.4g} V"],
+          if feat["rt"]["model"] not in ("direct", "fixed") else []),
     ]
+    if "rset" in r:
+        rows.append(["RSET", "Output voltage select (VSET to GND)",
+                     "0 Ω (GND)" if r["rset"] == 0 else f"{r['rset'] / 1e3:g} kΩ", "1 %, ±200 ppm/°C",
+                     f"V_{{OUT}} {r['voutSet']:g} V"])
+    else:
+        rows += [["RFBT", "Feedback top", f"{p['rfbt']:g} kΩ", "1 %", ""],
+                 ["RFBB", "Feedback bottom", f"{p['rfbb']:g} kΩ", "1 %", f"V_{{OUT}} {r['voutSet']:.4g} V"]]
     if p.get("cff"):
         rows.append(["CFF", "Feedforward capacitor", f"{p['cff']:g} pF", f"≥ {p['vout']:g} V", ""])
     if (pre["control"] == "pcm_internal" or feat.get("comp") == "internal") and p.get("rff"):
@@ -851,7 +946,7 @@ def bom(pre: dict, topo: str, p: dict, r: dict, fsw: float, ops: dict, isat: flo
     return rows
 
 
-def schematic_values(pre: dict, topo: str, p: dict) -> dict:
+def schematic_values(pre: dict, topo: str, p: dict, r: dict) -> dict:
     """Labels for the schematic drawing: which parts exist and their values."""
     feat = pre["features"]
     ext = feat.get("comp") == "external"
@@ -860,7 +955,9 @@ def schematic_values(pre: dict, topo: str, p: dict) -> dict:
         "part": pre.get("ic_label", pre["name"]), "topology": topo, "vout": f"{'−' if topo == 'ibb' else ''}{p['vout']:g} V",
         "vin": f"{p['vinMin']:g}–{p['vinMax']:g} V",
         "cin": f"{p['cin']:g} µF", "l": f"{p['L']:g} µH", "cout": cout or "—",
-        "rt": f"{p['rt']:g} kΩ" if feat["rt"]["model"] != "direct" else None, "rfbt": f"{p['rfbt']:g} kΩ", "rfbb": f"{p['rfbb']:g} kΩ",
+        "rt": f"{p['rt']:g} kΩ" if feat["rt"]["model"] not in ("direct", "fixed") else None, "rfbt": None if "rset" in r else f"{p['rfbt']:g} kΩ",
+        "rfbb": None if "rset" in r else f"{p['rfbb']:g} kΩ",
+        "rset": ("GND" if r["rset"] == 0 else f"{r['rset'] / 1e3:g} kΩ") if "rset" in r else None,
         "rent": f"{p['rent']:g} kΩ" if feat.get("uvlo") else None,
         "renb": f"{p['renb']:g} kΩ" if feat.get("uvlo") else None,
         "cff": f"{p['cff']:g} pF" if p.get("cff") else None,

@@ -127,7 +127,7 @@ def test_tps7h4003_loop_crosses_near_target():
 def test_rt_models_invert():
     for pid in presets():
         feat = preset(pid)["features"]
-        if feat["rt"]["model"] == "direct":
+        if feat["rt"]["model"] in ("direct", "fixed"):
             continue
         from powerstage.analysis import fsw_to_rt
         assert rt_to_fsw(feat, fsw_to_rt(feat, 450e3)) == pytest.approx(450e3)
@@ -151,7 +151,10 @@ def test_every_preset_analyses_and_is_json_safe():
         r = client.post("/api/analyze", json={"preset": pid, "params": {}})
         assert r.status_code == 200, r.text
         body = r.json()
-        assert body["sections"] and body["checks"] and body["loop"]["cases"]
+        assert body["sections"] and body["checks"]
+        if body["loop"] is None:  # internally compensated part without a small-signal model
+            assert body["noLoop"]
+            continue
         assert all(np.isfinite([x for x in body["loop"]["cases"][0]["gain"] if x is not None]))
 
 
@@ -312,3 +315,44 @@ def test_explorer_slope_compensation_sets_the_sampling_q():
     assert m["mc"] == pytest.approx(1 + 0.5 * d / (1 - d), rel=1e-6)
     no_slope = pcm.params({**p, "seK": 0}, feat, "buck", 12, 500e3)
     assert no_slope["mc"] == pytest.approx(1.0)
+
+
+# -- TPS6284x: DCS-Control, fixed 1.8 MHz, VSET table (SLVSEC6D) --------------------------------------------
+
+def test_tps62840_family():
+    res = analyze({"preset": "tps62840"})
+    assert res["loop"] is None and res["step"] is None and res["noLoop"]  # no small-signal model is invented
+    assert res["scalars"]["fsw"] == pytest.approx(1800)
+    on_time = row(res, "On-time")["value"]  # V_IN max / nom / min = 4.2 / 3.6 / 3.0 V
+    assert on_time[1] == pytest.approx(1.8 / 3.6 * 556, abs=0.5)
+    assert row(res, "R_{SET}")["value"] == 0  # 1.8 V: VSET to GND (Table 1)
+    assert row(res, "Effective output capacitance")["status"] == "ok"  # 10 µF at −50 % = 5 µF, in 3–40 µF
+    ids = [s["id"] for s in res["sections"]]
+    assert "uvlo" not in ids and "loopm" not in ids and "comp" not in ids and "ff" not in ids
+    assert [b[0] for b in res["bom"]] == ["CIN", "COUT", "L", "RSET"]
+    # the other variants' tables
+    r41 = analyze({"preset": "tps62841", "params": {"vout": 1.0}})
+    assert row(r41, "R_{SET}")["value"] == pytest.approx(4.32)
+    r42 = analyze({"preset": "tps62842", "params": {"vout": 3.49}})
+    assert row(r42, "R_{SET}")["value"] == pytest.approx(102)
+    # a voltage outside the table is flagged, with the nearest setting
+    off = analyze({"preset": "tps62840", "params": {"vout": 2.05}})
+    assert next(c for c in off["checks"] if c["title"] == "Output voltage available")["status"] == "bad"
+    # L outside the stable window is flagged
+    big_l = analyze({"preset": "tps62840", "params": {"L": 4.7, "Lder": 4.7}})
+    assert next(c for c in big_l["checks"] if c["title"].startswith("L and C_{OUT}"))["status"] == "bad"
+
+
+def test_tps62840_forced_pwm_efficiency_matches_figure_24():
+    from powerstage import topology as tp
+    p = defaults("tps62840")
+    for vout, io, ref in [(1.8, 0.1, 91.5), (1.8, 0.3, 90), (1.8, 0.7, 82), (3.3, 0.1, 96.5), (3.3, 0.7, 88),
+                          (1.2, 0.1, 89), (1.2, 0.7, 78), (0.8, 0.1, 86), (0.8, 0.7, 73)]:
+        eff = tp.solve_tj("buck", dict(p, vout=vout), {}, 3.6, 1.8e6, io, 25)[1]["eff"] * 100
+        assert eff == pytest.approx(ref, abs=1.5), (vout, io)
+
+
+def test_fixed_frequency_buck_has_no_duty_rows_from_other_topologies():
+    res = analyze({"preset": "tps62840"})
+    freq = next(s for s in res["sections"] if s["id"] == "freq")
+    assert [r["label"] for r in freq["rows"]] == ["Switching frequency (set by the IC)", "On-time"]

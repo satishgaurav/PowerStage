@@ -137,6 +137,7 @@ export interface Analysis {
   checks: { status: Status; title: string; detail: string }[];
   kpis: { label: string; value: string; status?: Status }[];
   scalars: Record<string, number | null>;
+  /** null for internally compensated parts without a small-signal model (see noLoop) */
   loop: {
     f: number[];
     cases: LoopCase[];
@@ -145,7 +146,8 @@ export interface Analysis {
     fsw: number;
     zTarget: number | null;
     frhp: number | null;
-  };
+  } | null;
+  noLoop: string | null;
   step: {
     t: number[];
     v: number[];
@@ -155,7 +157,7 @@ export interface Analysis {
     di: number;
     case: CaseKey;
     limit: number;
-  };
+  } | null;
   waves: Record<CaseKey, Wave>;
   efficiency: Record<CaseKey, Pt[]>;
   thermal: Record<CaseKey, Pt[]>;
@@ -173,8 +175,9 @@ export interface Analysis {
     l: string;
     cout: string;
     rt: string | null;
-    rfbt: string;
-    rfbb: string;
+    rfbt: string | null;
+    rfbb: string | null;
+    rset: string | null;
     rent: string | null;
     renb: string | null;
     cff: string | null;

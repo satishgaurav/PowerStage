@@ -49,6 +49,7 @@ parts library, sweep and Monte Carlo all work the same.
 | `tps7h4003` | TPS7H4003-SEP, 3–7 V in, 18 A | Peak current mode, external Type 2 compensation (R3, C1, C2) and R<sub>SC</sub> slope compensation | Datasheet SLVSG41 (Jan 2022), sections 6.5, 7.3 and 8.2 |
 | `tps55340` | TPS55340, 2.9–32 V in, 40 V / 5 A switch, **boost** | Peak current mode, Schottky rectifier, external Type 2 compensation | Datasheet SLVSBD4, sections 6.5, 7.3 and 8.2.1 |
 | `lm61460_ibb` | LM61460 as an **inverting buck-boost** (−5 V) | LM61460's internal compensation on a current-mode IBB power stage | LM61460 datasheet and workbook constants; example design by PowerStage, not a TI reference |
+| `tps62840`, `tps62841`, `tps62842` | TPS6284x, 1.8–6.5 V in, 750 mA, 60 nA I<sub>Q</sub> (0.8–1.55 V / 1.8–3.3 V / 1.8–3.6 V output sets) | DCS-Control, internally compensated, fixed 1.8 MHz; V<sub>OUT</sub> picked by R<sub>SET</sub> on VSET. No loop model is published, so stability is checked against the datasheet's effective L (1.51–2.9 µH) and C<sub>OUT</sub> (3–40 µF) ranges | Datasheet SLVSEC6D (7.3, 7.5, Table 1, 8.3, 8.4, 9.2); losses fitted to Figure 24 |
 
 A preset is one JSON file in `src/powerstage/presets/`: the topology, the control scheme, the device constants,
 the features that differ between parts (RT equation, UVLO model, soft-start, output-capacitor rules), an example
@@ -96,7 +97,10 @@ JSON and a test pinned to its datasheet example.
 
 ## Limits
 
-* CCM only; light-load DCM/PFM operation is not modelled (the CCM boundary is shown).
+* CCM only; light-load DCM/PFM operation is not modelled (the CCM boundary is shown). For the TPS6284x this means the
+  results describe forced-PWM operation, not the 60 nA power-save region.
+* Parts with internal hysteretic / DCS-type control (TPS6284x) have no published small-signal model, so the tool
+  shows no Bode plot or simulated load step for them; it checks the datasheet's L and C<sub>OUT</sub> window instead.
 * The load step is a linear small-signal result: it ignores current limit and the inductor slew limit.
 * Loss and thermal results are estimates. The switching-loss time t<sub>sw</sub> is an effective, fitted value that
   also absorbs dead time, body-diode recovery and core loss. R<sub>θJA</sub> is the preset's value (TPS7H4003-SEP: the

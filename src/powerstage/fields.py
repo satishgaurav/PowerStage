@@ -62,6 +62,7 @@ FIELDS: dict[str, dict] = {
     # soft-start
     "css": F("C_{SS}", "nF", 1, 0),
     # device constants
+    "vinOpMin": F("Min operating V_{IN} (UVLO)", "V", 0.01),
     "vinAbs": F("Max recommended V_{IN}", "V"),
     "iRated": F("Rated output current", "A"),
     "vref": F("Feedback reference", "V", 0.001),

@@ -34,7 +34,7 @@ export function SweepPanel({ r }: { r: Analysis }) {
   );
   const cur = r.params[key] ?? 1;
   const [range, setRange] = useState<[number, number]>([cur * 0.5, cur * 1.5 || 1]);
-  const [outs, setOuts] = useState<string[]>(["pmMin", "dvStep"]);
+  const [outs, setOuts] = useState<string[]>(r.loop ? ["pmMin", "dvStep"] : ["vRipple", "effNom"]);
   const run = useMutation({
     mutationFn: (b: Parameters<typeof api.sweep>[0]) => api.sweep(b),
   });
@@ -215,55 +215,62 @@ export function MonteCarloPanel({ r }: { r: Analysis }) {
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <div className="min-w-0">
-            <div className="mb-1 flex items-baseline justify-between text-[13px]">
-              <b>Phase margin distribution</b>
-              {below != null && (
-                <Pill status={below === 0 ? "ok" : below < 0.05 ? "warn" : "bad"}>
-                  {fmt(below * 100, 1)} % below 45°
-                </Pill>
-              )}
-            </div>
-            <Chart
-              label="Histogram of the lowest phase margin"
-              className="h-52"
-              deps={[data]}
-              build={(c) => {
-                const b = base(c);
-                const h = data.pmHist!;
-                return {
-                  ...b.option,
-                  tooltip: {
-                    ...b.option.tooltip,
-                    trigger: "item",
-                    formatter: (p: { name: string; value: number }) =>
-                      `${p.name}°: ${p.value} runs`,
-                  },
-                  xAxis: {
-                    ...b.axis,
-                    type: "category",
-                    data: h.counts.map((_, i) => `${h.edges[i]}–${h.edges[i + 1]}`),
-                    name: "phase margin (°)",
-                    nameGap: 26,
-                  },
-                  yAxis: { ...b.axis, type: "value", name: "runs", nameGap: 36 },
-                  series: [
-                    {
-                      type: "bar",
-                      barCategoryGap: "8%",
-                      data: h.counts.map((v, i) => ({
-                        value: v,
-                        itemStyle: {
-                          color: h.edges[i + 1] <= 45 ? c.bad : c.series[0],
-                          borderRadius: [3, 3, 0, 0],
-                        },
-                      })),
+          {!data.pmHist ? (
+            <p className="m-0 text-[12.5px] text-muted">
+              No loop model for this part, so there is no phase-margin spread; the table shows the
+              rest.
+            </p>
+          ) : (
+            <div className="min-w-0">
+              <div className="mb-1 flex items-baseline justify-between text-[13px]">
+                <b>Phase margin distribution</b>
+                {below != null && (
+                  <Pill status={below === 0 ? "ok" : below < 0.05 ? "warn" : "bad"}>
+                    {fmt(below * 100, 1)} % below 45°
+                  </Pill>
+                )}
+              </div>
+              <Chart
+                label="Histogram of the lowest phase margin"
+                className="h-52"
+                deps={[data]}
+                build={(c) => {
+                  const b = base(c);
+                  const h = data.pmHist!; // this branch only renders when pmHist exists
+                  return {
+                    ...b.option,
+                    tooltip: {
+                      ...b.option.tooltip,
+                      trigger: "item",
+                      formatter: (p: { name: string; value: number }) =>
+                        `${p.name}°: ${p.value} runs`,
                     },
-                  ],
-                };
-              }}
-            />
-          </div>
+                    xAxis: {
+                      ...b.axis,
+                      type: "category",
+                      data: h.counts.map((_, i) => `${h.edges[i]}–${h.edges[i + 1]}`),
+                      name: "phase margin (°)",
+                      nameGap: 26,
+                    },
+                    yAxis: { ...b.axis, type: "value", name: "runs", nameGap: 36 },
+                    series: [
+                      {
+                        type: "bar",
+                        barCategoryGap: "8%",
+                        data: h.counts.map((v, i) => ({
+                          value: v,
+                          itemStyle: {
+                            color: h.edges[i + 1] <= 45 ? c.bad : c.series[0],
+                            borderRadius: [3, 3, 0, 0],
+                          },
+                        })),
+                      },
+                    ],
+                  };
+                }}
+              />
+            </div>
+          )}
           <div className="min-w-0 overflow-x-auto">
             <table className="w-full border-collapse text-[13px]">
               <thead>

@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { useEffect, useMemo } from "react";
 import { Header } from "./components/Header";
-import { LoopPanel, TransientPanel } from "./components/LoopPanels";
+import { LoopPanel, NoLoopPanel, TransientPanel } from "./components/LoopPanels";
 import { LossPanel, ThermalPanel, WavePanel, WindowPanel } from "./components/PowerPanels";
 import { Rail } from "./components/Rail";
 import { SchematicPanel } from "./components/Schematic";
@@ -59,12 +59,13 @@ export default function App() {
           <div className="flex min-w-0 flex-col gap-4">
             <PresetNotes r={r} />
             <ChecksPanel r={r} />
-            <LoopPanel r={r} />
-            <TransientPanel r={r} />
+            {r.loop ? <LoopPanel r={r} /> : <NoLoopPanel r={r} />}
+            {r.step && <TransientPanel r={r} />}
             <WavePanel r={r} />
             <LossPanel r={r} />
             <ThermalPanel r={r} />
-            <WindowPanel r={r} />
+            {/* parts with a fixed frequency and no on/off-time limits have no window to plot */}
+            {(r.window.ton.length > 0 || r.window.toff.length > 0) && <WindowPanel r={r} />}
             <SweepPanel key={`sw-${r.preset.id}`} r={r} />
             <MonteCarloPanel key={`mc-${r.preset.id}`} r={r} />
             <SchematicPanel r={r} />
