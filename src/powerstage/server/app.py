@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .. import __version__
-from ..analysis import SCALARS, analyze
+from ..analysis import SCALARS, InputError, analyze
 from ..fields import FIELDS
 from ..library import load as load_library
 from ..presets import defaults, presets, summary
@@ -50,6 +50,8 @@ class McIn(BaseModel):
 def _run(fn, *a, **kw):
     try:
         return fn(*a, **kw)
+    except InputError as exc:  # a named field the UI can point at
+        raise HTTPException(422, {"message": str(exc), "field": exc.key}) from exc
     except KeyError as exc:
         raise HTTPException(422, str(exc).strip("'\"")) from exc
     except (ValueError, ZeroDivisionError, OverflowError) as exc:

@@ -2,6 +2,7 @@
 design example (SLVSG41 section 8.2)."""
 from __future__ import annotations
 
+import json
 import math
 
 import numpy as np
@@ -356,3 +357,28 @@ def test_fixed_frequency_buck_has_no_duty_rows_from_other_topologies():
     res = analyze({"preset": "tps62840"})
     freq = next(s for s in res["sections"] if s["id"] == "freq")
     assert [r["label"] for r in freq["rows"]] == ["Switching frequency (set by the IC)", "On-time"]
+
+
+# -- invalid inputs are named, never a crash ---------------------------------------------------------------
+
+def test_bad_inputs_name_the_field():
+    from powerstage.analysis import InputError
+    with pytest.raises(InputError) as e:
+        analyze({"preset": "lm61460", "params": {"iout": 0}})
+    assert e.value.key == "iout" and "above 0" in str(e.value)
+    client = TestClient(create_app(web_dist=None))
+    r = client.post("/api/analyze", json={"preset": "tps62840", "params": {"L": 0}})
+    assert r.status_code == 422 and r.json()["detail"]["field"] in ("L", "Lder")
+
+
+@pytest.mark.parametrize("pid", sorted(presets()))
+def test_no_input_value_crashes_the_engine(pid):
+    from powerstage.analysis import InputError
+    keys = ["iout", "vout", "L", "Lder", "vinMin", "vinMax", "fsw", "coCer", "rt", "r3", "c1", "rfbb", "kind",
+            "etaEst", "esr", "dcr", "cin", "cff", "css", "rsc", "fco", "seK", "coCerDer", "rthja", "tsw"]
+    for k in keys:
+        for v in (0, 1e-4, -1, 1e4):
+            try:
+                json.dumps(analyze({"preset": pid, "params": {k: v}}), allow_nan=False)
+            except InputError:
+                pass

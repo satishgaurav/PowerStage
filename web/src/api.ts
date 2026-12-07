@@ -10,10 +10,13 @@ import type {
 
 export class ApiError extends Error {
   readonly status: number;
+  /** the design input the server rejected, when it names one */
+  readonly field: string | null;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, field: string | null = null) {
     super(message);
     this.status = status;
+    this.field = field;
   }
 }
 
@@ -24,14 +27,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(at(path), init);
   if (!res.ok) {
     let detail = res.statusText;
+    let field: string | null = null;
     try {
       const body = (await res.json()) as { detail?: unknown };
-      if (body.detail)
-        detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+      const d = body.detail as { message?: string; field?: string } | string | undefined;
+      if (typeof d === "string") detail = d;
+      else if (d?.message) {
+        detail = d.message;
+        field = d.field ?? null;
+      } else if (d) detail = JSON.stringify(d);
     } catch {
       // not JSON - keep the status text
     }
-    throw new ApiError(res.status, detail);
+    throw new ApiError(res.status, detail, field);
   }
   return (await res.json()) as T;
 }

@@ -9,7 +9,15 @@ import { CapacitorPicker, InductorPicker } from "./PartsPicker";
 const statusCls: Record<Status, string> = { ok: "text-good", warn: "text-warn", bad: "text-bad" };
 
 /** The design steps: each step's inputs and the values calculated from them, with formulas. */
-export function Rail({ result, params }: { result: Analysis; params: Record<string, number> }) {
+export function Rail({
+  result,
+  params,
+  badField = null,
+}: {
+  result: Analysis;
+  params: Record<string, number>;
+  badField?: string | null;
+}) {
   return (
     <div className="flex flex-col gap-3">
       {result.sections.map((s, i) => (
@@ -20,6 +28,7 @@ export function Rail({ result, params }: { result: Analysis; params: Record<stri
           fields={result.fields}
           params={params}
           result={result}
+          badField={badField}
         />
       ))}
     </div>
@@ -32,14 +41,17 @@ function Step({
   fields,
   params,
   result,
+  badField,
 }: {
   no: number;
   section: Section;
   fields: Record<string, FieldSpec>;
   params: Record<string, number>;
   result: Analysis;
+  badField: string | null;
 }) {
-  const [open, setOpen] = useState(!section.fold);
+  const hasBad = section.rows.some((r) => r.kind === "in" && r.key === badField);
+  const [open, setOpen] = useState(!section.fold || hasBad);
   const firstTri = section.rows.findIndex((r) => r.kind === "tri");
   return (
     <section className="rounded-lg border border-line bg-surface">
@@ -76,7 +88,12 @@ function Step({
                 {i === firstTri && section.tri && <TriHead labels={section.tri} />}
                 {row.kind === "in" ? (
                   fields[row.key] && (
-                    <InputRow k={row.key} spec={fields[row.key]} value={params[row.key]} />
+                    <InputRow
+                      k={row.key}
+                      spec={fields[row.key]}
+                      value={params[row.key]}
+                      bad={row.key === badField}
+                    />
                   )
                 ) : (
                   <OutRow row={row} params={params} />
@@ -109,7 +126,21 @@ function TriHead({ labels }: { labels: string[] }) {
 const rowCls =
   "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-line py-1.5 first:border-t-0";
 
-function InputRow({ k, spec, value }: { k: string; spec: FieldSpec; value: number }) {
+/** Text that is on its way to a number ("0.", "0.0", "-", "1e") must not be sent yet: "0" for 0.5 A would
+ * reach the engine as zero current. It is committed when complete, or on blur. */
+const unfinished = (t: string) => /^\s*$|[.eE+-]\s*$|^\s*[-+]?0*\.?0*\s*$/.test(t);
+
+function InputRow({
+  k,
+  spec,
+  value,
+  bad = false,
+}: {
+  k: string;
+  spec: FieldSpec;
+  value: number;
+  bad?: boolean;
+}) {
   const set = useDesign((s) => s.set);
   const [draft, setDraft] = useState(String(value ?? ""));
   const [seen, setSeen] = useState(value);
@@ -118,10 +149,13 @@ function InputRow({ k, spec, value }: { k: string; spec: FieldSpec; value: numbe
     setDraft(String(value ?? ""));
   }
   const id = `in-${k}`;
+  const commit = (txt: string) => {
+    const n = Number(txt);
+    if (txt.trim() !== "" && Number.isFinite(n) && n !== value) set(k, n);
+  };
   const onType = (txt: string) => {
     setDraft(txt);
-    const n = Number(txt);
-    if (txt.trim() !== "" && Number.isFinite(n)) set(k, n);
+    if (!unfinished(txt)) commit(txt);
   };
   return (
     <div className={rowCls}>
@@ -145,8 +179,13 @@ function InputRow({ k, spec, value }: { k: string; spec: FieldSpec; value: numbe
           max={spec.max ?? undefined}
           value={draft}
           onChange={(e) => onType(e.target.value)}
-          onBlur={() => setDraft(String(value))}
-          className="num w-24 rounded-[5px] border border-line bg-in-bg px-2 py-1 text-right text-[13px] text-ink hover:border-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-soft"
+          onBlur={() => {
+            // a deliberate 0 (or "0.") is committed when the field is left; an empty field snaps back
+            if (draft.trim() === "") setDraft(String(value));
+            else commit(draft);
+          }}
+          aria-invalid={bad || undefined}
+          className="num w-24 rounded-[5px] border border-line bg-in-bg aria-invalid:border-bad aria-invalid:ring-2 aria-invalid:ring-bad-soft px-2 py-1 text-right text-[13px] text-ink hover:border-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-soft"
         />
         <span className="min-w-8 text-xs text-muted">
           <Tx s={spec.unit} />

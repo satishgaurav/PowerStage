@@ -71,6 +71,52 @@ def out(label: str, value: Any, unit: str, d: int | list[int] = 2, fx: str = "",
     return row
 
 
+# -- input validation -------------------------------------------------------------------------------
+
+class InputError(ValueError):
+    """A design parameter the analysis cannot use; names the field so the UI can point at it."""
+
+    def __init__(self, key: str, message: str):
+        super().__init__(message)
+        self.key = key
+
+
+def validate(p: dict, pre: dict) -> None:
+    """Reject values that make the design meaningless (zero currents, inductance, frequency, ...) with a message
+    that names the input, before any formula divides by them."""
+    feat, topo = pre["features"], pre.get("topology", "buck")
+    label = lambda k: FIELDS[k]["label"].replace("_{", "").replace("^{", "").replace("}", "")  # noqa: E731
+    positive = ["vinMin", "vinNom", "vinMax", "vout", "iout", "L", "Lder", "kind", "ripPct", "dvPct"]
+    if feat["rt"]["model"] == "direct":
+        positive.append("fsw")
+    elif feat["rt"]["model"] != "fixed":
+        positive += ["fsw", "rt"]
+    if not feat.get("vset"):
+        positive += ["rfbt", "rfbb", "vref"]
+    if feat.get("comp") == "external":
+        positive += ["r3", "c1", "fco", "gmea", "gmps", "roea"]
+    if topo != "buck":
+        positive += ["etaEst", "fco"]
+    if feat.get("slope_comp"):
+        positive.append("rsc")
+    for k in positive:
+        if k in p and not (p[k] > 0):
+            raise InputError(k, f"{label(k)} must be above 0")
+    if p["coCer"] * (1 - p["coCerDer"] / 100) + p["coEl"] * (1 - p["coElDer"] / 100) <= 0:
+        raise InputError("coCer", "the output needs some capacitance after derating")
+    for k in ("coCerDer", "coElDer"):
+        if not 0 <= p[k] < 100:
+            raise InputError(k, f"{label(k)} must be from 0 to below 100 %")
+    if not p["vinMin"] <= p["vinNom"] <= p["vinMax"]:
+        raise InputError("vinNom", "input voltages must be in order: minimum ≤ nominal ≤ maximum")
+    if topo == "boost" and p["vout"] <= p["vinMax"]:
+        raise InputError("vout", "a boost output must be above the maximum input voltage")
+    if not feat.get("vset") and topo != "ibb" and p["vout"] <= p.get("vref", 0):
+        raise InputError("vout", f"output voltage must be above the {p['vref']:g} V reference")
+    if feat.get("uvlo") and not (p.get("rent", 1) > 0 and p.get("renb", 1) > 0):
+        raise InputError("renb", "the EN divider resistors must be above 0")
+
+
 # -- frequency setting -------------------------------------------------------------------------------
 
 def rt_to_fsw(feat: dict, rt_kohm: float) -> float:
@@ -110,9 +156,16 @@ def losses(p: dict, vin: float, fsw: float, io: float, tj: float | None = None) 
 # -- main ---------------------------------------------------------------------------------------------
 
 def analyze(design: dict, *, detail: bool = True) -> dict:
+    # extreme (but valid) inputs can push a pole to 0 or ∞: the results come back as null, not as log noise
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        return _analyze(design, detail=detail)
+
+
+def _analyze(design: dict, *, detail: bool = True) -> dict:
     pid = design.get("preset", "lm61460")
     pre = preset(pid)
     p = {**defaults(pid), **{k: float(v) for k, v in (design.get("params") or {}).items() if v is not None}}
+    validate(p, pre)
     feat, ctrl = pre["features"], pre["control"]
     topo = pre.get("topology", "buck")
     buck = topo == "buck"

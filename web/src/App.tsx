@@ -1,5 +1,7 @@
 import clsx from "clsx";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
+import { api, ApiError } from "./api";
 import { Header } from "./components/Header";
 import { LoopPanel, NoLoopPanel, TransientPanel } from "./components/LoopPanels";
 import { LossPanel, ThermalPanel, WavePanel, WindowPanel } from "./components/PowerPanels";
@@ -17,6 +19,17 @@ export default function App() {
   const preset = useDesign((s) => s.preset);
   const edits = useDesign((s) => s.edits[s.preset]);
   const analysis = useAnalysis();
+  const reset = useDesign((s) => s.reset);
+  const err = analysis.error as Error | null;
+  const badField = err instanceof ApiError ? err.field : null;
+  // with no result to show (e.g. a bad value saved before a reload), lay the steps out from the preset's
+  // defaults so the offending input can still be corrected in place
+  const shell = useQuery({
+    queryKey: ["analyze-layout", preset],
+    queryFn: () => api.analyze({ preset, params: {} }),
+    enabled: !!err && !analysis.data,
+    staleTime: Infinity,
+  });
   const r = analysis.data;
 
   useEffect(() => {
@@ -35,14 +48,35 @@ export default function App() {
   return (
     <div className={clsx(!formulas && "no-fx")}>
       <Header r={stale ? undefined : r} />
-      {analysis.error && (
+      {err && (
         <div role="alert" className="mx-auto mt-3 max-w-[1700px] px-4">
-          <p className="m-0 rounded-md border border-bad bg-bad-soft px-3 py-2 text-[13px] text-bad">
-            {String((analysis.error as Error).message)}. Showing the last result that worked.
+          <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-bad bg-bad-soft px-3 py-2 text-[13px] text-bad">
+            <span>
+              {err.message}.{" "}
+              {r && !stale
+                ? "Showing the last result that worked."
+                : "Fix the highlighted input to see results."}
+            </span>
+            <button
+              type="button"
+              onClick={reset}
+              className="rounded border border-bad px-2 py-0.5 text-[12px] font-semibold hover:bg-bad hover:text-surface"
+            >
+              Reset this design
+            </button>
           </p>
         </div>
       )}
-      {!r || stale ? (
+      {(!r || stale) && err && shell.data ? (
+        <main className="mx-auto grid max-w-[1700px] grid-cols-1 gap-4 px-4 pb-10 pt-4 lg:grid-cols-[440px_minmax(0,1fr)] lg:items-start">
+          <aside aria-label="Design inputs" className="min-w-0">
+            <Rail result={shell.data} params={params} badField={badField} />
+          </aside>
+          <p className="m-0 p-8 text-center text-muted">
+            Results appear once every input is valid.
+          </p>
+        </main>
+      ) : !r || stale ? (
         <p className="p-8 text-center text-muted">
           {presets.error
             ? "Can't reach the PowerStage server. Start it with: uv run powerstage-web"
@@ -54,7 +88,7 @@ export default function App() {
             aria-label="Design inputs"
             className="min-w-0 lg:sticky lg:top-[calc(var(--hdr,72px)+12px)] lg:max-h-[calc(100dvh-var(--hdr,72px)-24px)] lg:overflow-y-auto lg:pr-1.5"
           >
-            <Rail result={r} params={params} />
+            <Rail result={r} params={params} badField={badField} />
           </aside>
           <div className="flex min-w-0 flex-col gap-4">
             <PresetNotes r={r} />
