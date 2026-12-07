@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- both themes are built in, so browsers must not force their own dark mode onto the page -->
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+    />
+    <script>
+      // set the theme before the first paint (App keeps it up to date): the saved choice, or the device's
+      try {
+        const v = JSON.parse(localStorage.getItem("powerstage-view") || "{}");
+        let t = (v.state && v.state.theme) || "system";
+        if (t === "system")
+          t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.classList.add(t);
+      } catch {}
+    </script>
+    <title>PowerStage</title>
+    <meta
+      name="description"
+      content="PowerStage: switching-converter design with live component sizing, loop stability, load-step, loss and thermal analysis"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

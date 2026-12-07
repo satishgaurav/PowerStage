@@ -1,0 +1,252 @@
+import clsx from "clsx";
+import {
+  Camera,
+  Copy,
+  FileDown,
+  FileUp,
+  Monitor,
+  Moon,
+  RotateCcw,
+  Sigma,
+  Sun,
+  X,
+} from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Tx } from "../format";
+import { plain } from "../text";
+import { usePresets } from "../hooks";
+import { useDesign, useSnapshot, useView } from "../store";
+import type { Analysis } from "../types";
+
+const iconBtn =
+  "inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1.5 text-[13px] font-medium text-ink hover:border-accent hover:text-accent aria-pressed:border-accent aria-pressed:bg-accent-soft";
+
+function Btn({
+  onClick,
+  label,
+  icon,
+  pressed,
+  children,
+}: {
+  onClick: () => void;
+  label: string;
+  icon: ReactNode;
+  pressed?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={iconBtn}
+      onClick={onClick}
+      title={label}
+      aria-label={label}
+      aria-pressed={pressed}
+    >
+      {icon}
+      {children && <span className="hidden 2xl:inline">{children}</span>}
+    </button>
+  );
+}
+
+export function Header({ r }: { r?: Analysis }) {
+  const presets = usePresets();
+  const { preset, setPreset, reset, load } = useDesign();
+  const edits = useDesign((s) => s.edits[s.preset]);
+  const { formulas, toggleFormulas, theme, cycleTheme } = useView();
+  const { snap, take, clear } = useSnapshot();
+  const file = useRef<HTMLInputElement>(null);
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // the sticky input rail sits below the header, whatever its wrapped height
+    const el = bar.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() =>
+      document.documentElement.style.setProperty("--hdr", `${el.offsetHeight}px`),
+    );
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const [note, setNote] = useState("");
+  const flash = (s: string) => {
+    setNote(s);
+    setTimeout(() => setNote(""), 1800);
+  };
+
+  const save = () => {
+    const blob = new Blob([JSON.stringify({ preset, params: edits ?? {} }, null, 2)], {
+      type: "application/json",
+    });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${preset}-design.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  const open = async (f: File) => {
+    try {
+      const d = JSON.parse(await f.text()) as { preset?: string; params?: Record<string, number> };
+      if (!d.preset || !presets.data?.some((p) => p.id === d.preset))
+        throw new Error("unknown preset");
+      load(d.preset, d.params ?? {});
+      flash(`Opened ${f.name}`);
+    } catch (e) {
+      flash(`Could not open ${f.name}: ${(e as Error).message}`);
+    }
+  };
+  const copyBom = async () => {
+    if (!r) return;
+    const txt = [
+      `${r.preset.name}: ${r.params.vinMin}–${r.params.vinMax} V in, ${r.params.vout} V / ${r.params.iout} A out`,
+      "",
+    ]
+      .concat(r.bom.map((row) => row.filter(Boolean).map(plain).join("\t")))
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(txt);
+      flash("BOM copied");
+    } catch {
+      flash("Copy blocked by the browser");
+    }
+  };
+
+  return (
+    <header ref={bar} className="sticky top-0 z-10 border-b border-line bg-surface">
+      <div className="mx-auto flex max-w-[1700px] flex-wrap items-center gap-x-5 gap-y-2.5 px-4 py-2.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <div>
+            <h1 className="m-0 font-display text-[22px] font-bold leading-tight">
+              Power<span className="text-accent">Stage</span>
+            </h1>
+            <p className="m-0 text-xs text-muted">Switching-converter designer</p>
+          </div>
+          <label className="flex flex-col">
+            <span className="text-[10.5px] uppercase tracking-wider text-muted">Device</span>
+            <select
+              aria-label="Device preset"
+              className="rounded-md border border-line bg-in-bg px-2 py-1 font-display text-[15px] font-semibold text-ink focus:border-accent focus:outline-none"
+              value={preset}
+              onChange={(e) => {
+                setPreset(e.target.value);
+                clear();
+              }}
+            >
+              {presets.data?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} · {p.control === "pcm_external" ? "ext. comp" : "int. comp"}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="flex flex-1 flex-wrap justify-end gap-1.5">
+          {r?.kpis.map((k) => (
+            <div
+              key={k.label}
+              className="flex min-w-[78px] flex-col rounded-md border border-line bg-surface-2 px-2.5 py-1"
+            >
+              <small className="text-[10.5px] uppercase tracking-wider text-muted">
+                <Tx s={k.label} />
+              </small>
+              <b
+                className={clsx(
+                  "num text-[13.5px] font-medium",
+                  k.status === "ok" && "text-good",
+                  k.status === "warn" && "text-warn",
+                  k.status === "bad" && "text-bad",
+                )}
+              >
+                {k.value}
+              </b>
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Btn
+            onClick={toggleFormulas}
+            label={formulas ? "Hide formulas" : "Show formulas"}
+            pressed={formulas}
+            icon={<Sigma size={15} />}
+          >
+            Formulas
+          </Btn>
+          {snap ? (
+            <Btn
+              onClick={clear}
+              label={`Clear comparison with ${snap.label}`}
+              icon={<X size={15} />}
+            >
+              Clear {snap.label}
+            </Btn>
+          ) : (
+            <Btn
+              onClick={() =>
+                r &&
+                take(
+                  `Snapshot ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+                  r,
+                )
+              }
+              label="Snapshot this design to compare against"
+              icon={<Camera size={15} />}
+            >
+              Snapshot
+            </Btn>
+          )}
+          <Btn onClick={copyBom} label="Copy bill of materials" icon={<Copy size={15} />}>
+            BOM
+          </Btn>
+          <Btn onClick={save} label="Save design as JSON" icon={<FileDown size={15} />}>
+            Save
+          </Btn>
+          <Btn
+            onClick={() => file.current?.click()}
+            label="Open a design JSON"
+            icon={<FileUp size={15} />}
+          >
+            Open
+          </Btn>
+          <input
+            ref={file}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void open(f);
+              e.target.value = "";
+            }}
+          />
+          <Btn
+            onClick={reset}
+            label="Reset to the preset's example design"
+            icon={<RotateCcw size={15} />}
+          >
+            Reset
+          </Btn>
+          <Btn
+            onClick={cycleTheme}
+            label={`Theme: ${theme}`}
+            icon={
+              theme === "dark" ? (
+                <Moon size={15} />
+              ) : theme === "light" ? (
+                <Sun size={15} />
+              ) : (
+                <Monitor size={15} />
+              )
+            }
+          />
+        </div>
+      </div>
+      {note && (
+        <div
+          role="status"
+          className="absolute right-4 top-full mt-2 rounded-md border border-line bg-surface px-3 py-1.5 text-[13px] shadow"
+        >
+          {note}
+        </div>
+      )}
+    </header>
+  );
+}

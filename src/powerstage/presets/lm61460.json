@@ -1,0 +1,49 @@
+{
+  "id": "lm61460",
+  "name": "LM61460",
+  "vendor": "Texas Instruments",
+  "title": "LM61460(-Q1) 3-V to 36-V, 6-A synchronous buck",
+  "topology": "buck",
+  "control": "pcm_internal",
+  "source": "TI LM61460 Design Tool workbook (Calculator, Bode Backend, Case sheets) and LM61460 datasheet",
+  "notes": [
+    "Internal compensation: tune the loop with COUT and the CFF/RFF feedforward network.",
+    "Loss model calibrated to datasheet Figures 32 and 33 (fsw 400 kHz / 2.1 MHz, VOUT 5 V, RθJA 25 °C/W)."
+  ],
+  "features": {
+    "rt": { "model": "inverse", "a": 13460, "b": 0.44418, "min_kohm": 5.76, "max_kohm": 66.5 },
+    "uvlo": { "model": "ratio", "ven_rise": 1.263, "hyst": 0.28 },
+    "soft_start": null,
+    "cout_rules": "lm61460",
+    "l_ripple_at": "nom",
+    "l_stability": { "k": 0.32 },
+    "cff": true,
+    "cin_hf": "2 × 220 nF",
+    "fixed_parts": [
+      ["CBOOT", "Bootstrap capacitor", "0.1 µF", "10 V", ""],
+      ["CVCC", "VCC bypass", "1 µF", "10 V", ""],
+      ["RPG", "Power-good pull-up", "100 kΩ", "", ""]
+    ]
+  },
+  "device": {
+    "vinAbs": 36, "iRated": 6, "vref": 1.0, "tonMin": 70, "toffMin": 65, "rdsHS": 82, "rdsLS": 45, "icl": 8.9,
+    "fMax": 2200, "fMin": 200, "rthja": 25, "tjMax": 150, "taRating": 125, "tsw": 10, "qg": 3, "iq": 0,
+    "gm": 10, "ro": 1000, "rc": 0.9, "cc": 18, "cp": 0.3, "slope": 0.6, "intPole": 600, "p8": 230, "p9": 130,
+    "minOnValley": 60, "pkvy": 1.3, "invRiNorm": 1.9310086239220097, "cinIC": 10
+  },
+  "defaults": {
+    "vinNom": 12, "vinMax": 16, "vinMin": 8, "vout": 5, "iout": 6, "ripPct": 3, "dvPct": 3, "ioh": 6, "iol": 4,
+    "taMax": 105,
+    "fsw": 400, "rt": 33.2,
+    "kind": 0.4, "L": 4.7, "Lder": 4.7, "dcr": 10,
+    "coCer": 88, "coCerDer": 0, "coEl": 0, "coElDer": 0, "esr": 0,
+    "rff": 1, "cff": 33,
+    "cinRipPct": 4, "cin": 10,
+    "rent": 255, "renb": 100,
+    "rfbt": 100, "rfbb": 24.9
+  },
+  "tolerances": {
+    "L": [0.8, 1.2], "coCer": [0.8, 1.1], "coEl": [0.8, 1.2], "rc": [0.85, 1.15], "cc": [0.95, 1.05],
+    "vref": [0.99, 1.01], "rfbt": [0.99, 1.01], "rfbb": [0.99, 1.01], "cff": [0.9, 1.1]
+  }
+}

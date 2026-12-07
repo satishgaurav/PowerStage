@@ -1,0 +1,52 @@
+{
+  "id": "tps7h4003",
+  "name": "TPS7H4003-SEP",
+  "vendor": "Texas Instruments",
+  "title": "TPS7H4003-SEP radiation-tolerant 3-V to 7-V, 18-A synchronous buck",
+  "topology": "buck",
+  "control": "pcm_external",
+  "source": "TPS7H4003-SEP datasheet SLVSG41 (January 2022): Electrical Characteristics 6.5, sections 7.3 and 8.2",
+  "notes": [
+    "External Type 2 compensation (R3, C1, optional C2) on COMP; slope compensation set by RSC.",
+    "Defaults reproduce the datasheet design example: 5 V to 1 V, 18 A, 500 kHz, 2 mF / 2 mΩ output.",
+    "RDS(on) are the 125 °C maximums at VIN = 5 V. The switching-loss terms are estimates, not calibrated against measured curves."
+  ],
+  "features": {
+    "rt": { "model": "power", "a": 223260, "b": -1.159, "min_kohm": 73.2, "max_kohm": 1070 },
+    "uvlo": { "model": "current", "ven_rise": 1.14, "ven_fall": 1.11, "ip": 6.1, "ih": 3.0 },
+    "soft_start": { "iss": 2.5, "k": 0.8 },
+    "cout_rules": "generic",
+    "l_ripple_at": "max",
+    "slope_comp": { "a": 24000, "b": 1040, "c": 30 },
+    "cff": true,
+    "cin_hf": "4.7 µF on VIN",
+    "fixed_parts": [
+      ["CREF", "REFCAP", "470 nF", "", ""],
+      ["D1", "PH to GND Schottky (recommended)", "", "≥ VIN max", "Reduces reverse-recovery noise"]
+    ]
+  },
+  "device": {
+    "vinAbs": 7, "iRated": 18, "vref": 0.605, "tonMin": 235, "toffMin": 0, "rdsHS": 23, "rdsLS": 15, "icl": 27,
+    "fMax": 1000, "fMin": 100, "rthja": 23.7, "tjMax": 125, "taRating": 125, "tsw": 8, "qg": 10, "iq": 4,
+    "gmea": 1800, "roea": 7, "coea": 20, "gmps": 40, "cinIC": 4.7
+  },
+  "defaults": {
+    "vinNom": 5, "vinMax": 5.5, "vinMin": 4.5, "vout": 1, "iout": 18, "ripPct": 2, "dvPct": 5, "ioh": 18,
+    "iol": 9, "taMax": 85,
+    "fsw": 500, "rt": 165,
+    "kind": 0.1, "L": 1.0, "Lder": 1.0, "dcr": 0.75,
+    "coCer": 0, "coCerDer": 0, "coEl": 2000, "coElDer": 0, "esr": 2,
+    "rff": 0, "cff": 0,
+    "rsc": 196,
+    "fco": 30, "r3": 8.66, "c1": 12, "c2": 0,
+    "cinRipPct": 1, "cin": 792,
+    "vStart": 4.5, "vStop": 4.3, "rent": 10, "renb": 3.4,
+    "rfbt": 10, "rfbb": 15.4,
+    "css": 10
+  },
+  "tolerances": {
+    "L": [0.8, 1.2], "coEl": [0.8, 1.2], "coCer": [0.8, 1.1], "esr": [0.5, 1.5],
+    "gmea": [0.639, 1.333], "gmps": [0.7, 1.3], "vref": [0.9818, 1.0149],
+    "r3": [0.99, 1.01], "c1": [0.9, 1.1], "rfbt": [0.99, 1.01], "rfbb": [0.99, 1.01]
+  }
+}
