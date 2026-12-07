@@ -21,8 +21,17 @@ from ..topology import duty, op_point
 TAU = 2 * math.pi
 
 
-def slope(p: dict, feat: dict, fsw: float) -> float | None:
+def down_slope(p: dict, feat: dict, topo: str, vin: float) -> float:
+    """Inductor current down-slope m2 in A/s."""
+    vd = p.get("vd", 0.0) if feat.get("rectifier") == "diode" else 0.0
+    v = {"buck": p["vout"], "boost": p["vout"] + vd - vin, "ibb": p["vout"] + vd}[topo]
+    return max(v, 0.0) / (p["Lder"] * 1e-6)
+
+
+def slope(p: dict, feat: dict, fsw: float, topo: str = "buck", vin: float | None = None) -> float | None:
     """External slope compensation in A/s, or None when the preset gives no value."""
+    if feat.get("slope_ratio") and vin is not None:  # generic: a fraction k of the down-slope
+        return p["seK"] * down_slope(p, feat, topo, vin)
     sc = feat.get("slope_comp")
     if sc and "rsc" in p:  # TPS7H4003: R_SC sets SC (datasheet Eq. 11, SC in A/µs, fsw in kHz)
         den = p["rsc"] + sc["c"] - sc["a"] / (fsw / 1e3)
@@ -48,7 +57,7 @@ def params(p: dict, feat: dict, topo: str, vin: float, fsw: float) -> dict:
     esr = p["esr"] * 1e-3
     L = p["Lder"] * 1e-6
     op = op_point(topo, p, feat, vin, fsw)
-    se = slope(p, feat, fsw)
+    se = slope(p, feat, fsw, topo, vin)
     sn = op["sn"]
     mc = 1 + se / sn if se is not None and sn > 0 else math.nan
     qden = mc * (1 - d) - 0.5 if se is not None else math.nan

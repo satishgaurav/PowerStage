@@ -37,6 +37,12 @@ build time serves the UI under a sub-path).
 
 ## Presets
 
+**No IC yet?** Pick *Explore a topology* in the device menu (`explore_buck`, `explore_boost`, `explore_ibb`, or
+`?preset=explore_boost`). These presets have no part behind them: you type the switching frequency directly, there is
+no RT, EN/UVLO or soft-start step, slope compensation is k × the inductor down-slope, and the switch, controller and
+thermal values are neutral assumptions you edit like any other input. Sizing, loop, load step, losses, schematic,
+parts library, sweep and Monte Carlo all work the same.
+
 | Preset | Part | Control | Source |
 |---|---|---|---|
 | `lm61460` | LM61460(-Q1), 3–36 V in, 6 A | Peak current mode, internal compensation (tune with C<sub>OUT</sub> and C<sub>FF</sub>) | TI LM61460 Design Tool workbook; datasheet Fig. 32/33 for the loss model |

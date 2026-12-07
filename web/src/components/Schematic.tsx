@@ -211,12 +211,12 @@ const IC = { x1: 380, x2: 610, y1: 70, y2: 240 };
 
 /** RT, compensation, soft-start and slope resistors hanging off the IC's bottom edge to the reference rail. */
 function BottomPins({ s, rail }: { s: S; rail: number }) {
-  const items: { pin: string; node: (x: number) => ReactNode }[] = [
-    {
+  const items: { pin: string; node: (x: number) => ReactNode }[] = [];
+  if (s.rt)
+    items.push({
       pin: "RT",
       node: (x) => <ResV x={x} y1={IC.y2} y2={rail} name="RT" value={s.rt} at={IC.y2 + 34} />,
-    },
-  ];
+    });
   if (s.r3)
     items.push({
       pin: "COMP",
@@ -376,7 +376,7 @@ function Buck({ s }: { s: S }) {
       <Pin x={IC.x1 + 6} y={99} t="VIN" anchor="start" />
       <CapV x={90} y1={95} y2={G} name="CIN" value={s.cin} />
       <Dot x={90} y={95} />
-      <EnDivider s={s} x={280} rail={G} />
+      {s.rent && <EnDivider s={s} x={280} rail={G} />}
       <W
         pts={[
           [IC.x2, 135],
@@ -421,7 +421,7 @@ function Boost({ s }: { s: S }) {
       <Pin x={IC.x1 + 6} y={99} t="VIN" anchor="start" />
       <CapV x={90} y1={95} y2={G} name="CIN" value={s.cin} />
       <Dot x={90} y={95} />
-      <EnDivider s={s} x={280} rail={G} />
+      {s.rent && <EnDivider s={s} x={280} rail={G} />}
       {/* power path along the top: L, switch node into the IC's SW pin, diode to VOUT */}
       <W
         pts={[
@@ -432,10 +432,12 @@ function Boost({ s }: { s: S }) {
       />
       <Dot x={180} y={95} />
       <Ind x1={215} y={40} value={s.l} />
+      {/* diode boost: SW node → D1 → VOUT. Synchronous: SW stops at the pin; the rectifier FET inside the
+          controller feeds a separate VOUT pin, so the switch node never touches the output rail. */}
       <W
         pts={[
           [285, 40],
-          [600, 40],
+          [s.diode ? 600 : 470, 40],
         ]}
       />
       <W
@@ -444,24 +446,30 @@ function Boost({ s }: { s: S }) {
           [470, IC.y1],
         ]}
       />
-      <Dot x={470} y={40} />
+      {s.diode && <Dot x={470} y={40} />}
       <Pin x={470} y={IC.y1 + 14} t="SW" anchor="middle" />
       {s.diode ? (
-        <DiodeH x1={600} y={40} name="D1" />
+        <>
+          <DiodeH x1={600} y={40} name="D1" />
+          <W
+            pts={[
+              [640, 40],
+              [940, 40],
+            ]}
+          />
+        </>
       ) : (
-        <W
-          pts={[
-            [600, 40],
-            [640, 40],
-          ]}
-        />
+        <>
+          <W
+            pts={[
+              [570, IC.y1],
+              [570, 40],
+              [940, 40],
+            ]}
+          />
+          <Pin x={570} y={IC.y1 + 14} t="VOUT" anchor="middle" />
+        </>
       )}
-      <W
-        pts={[
-          [640, 40],
-          [940, 40],
-        ]}
-      />
       <Net x={940} y={30} t={`VOUT ${s.vout}`} anchor="end" />
       <CapV x={750} y1={40} y2={G} name="COUT" value={s.cout} side={-1} m={272} />
       <Dot x={750} y={40} />
@@ -493,7 +501,7 @@ function InvertingBuckBoost({ s }: { s: S }) {
       <Pin x={IC.x1 + 6} y={99} t="VIN" anchor="start" />
       <CapV x={90} y1={95} y2={G} name="CIN" value={s.cin} />
       <Dot x={90} y={95} />
-      <EnDivider s={s} x={280} rail={N} />
+      {s.rent && <EnDivider s={s} x={280} rail={N} />}
       <W
         pts={[
           [IC.x2, 135],

@@ -41,4 +41,5 @@ def summary(p: dict) -> dict:
     comp = p["features"].get("comp", "internal" if p["control"] == "pcm_internal" else "external")
     out["comp"] = comp
     out["topologyLabel"] = TOPOLOGIES.get(p["topology"], p["topology"])
+    out["generic"] = bool(p.get("generic"))
     return out

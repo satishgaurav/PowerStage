@@ -19,6 +19,7 @@ export interface PresetSummary {
   notes: string[];
   comp: "internal" | "external";
   topologyLabel: string;
+  generic: boolean;
   defaults: Params;
 }
 
@@ -171,11 +172,11 @@ export interface Analysis {
     cin: string;
     l: string;
     cout: string;
-    rt: string;
+    rt: string | null;
     rfbt: string;
     rfbb: string;
-    rent: string;
-    renb: string;
+    rent: string | null;
+    renb: string | null;
     cff: string | null;
     r3: string | null;
     c1: string | null;

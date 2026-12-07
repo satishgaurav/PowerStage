@@ -1,0 +1,139 @@
+{
+  "id": "explore_boost",
+  "name": "Explore: boost",
+  "vendor": "",
+  "generic": true,
+  "ic_label": "Controller",
+  "title": "Boost topology, no IC selected",
+  "topology": "boost",
+  "control": "pcm",
+  "source": "Generic current-mode design; every device value is an editable assumption",
+  "notes": [
+    "No IC: type the switching frequency directly; switch, controller and thermal values are neutral assumptions you can edit under Device constants, Loop model parameters and Loss model.",
+    "Peak current mode with a g_m error amplifier and Type 2 compensation (R3, C1, C2). Slope compensation is k × the inductor down-slope.",
+    "Use it to explore how the topology behaves; once you pick an IC, switch to its preset or enter its values."
+  ],
+  "features": {
+    "comp": "external",
+    "rectifier": "sync",
+    "rt": {
+      "model": "direct"
+    },
+    "uvlo": null,
+    "soft_start": null,
+    "slope_ratio": true,
+    "cff": true,
+    "cout_rules": "generic",
+    "l_ripple_at": "max",
+    "cin_hf": "100 nF + 1 µF",
+    "fixed_parts": []
+  },
+  "field_overrides": {
+    "fsw": {
+      "label": "Switching frequency"
+    },
+    "gmps": {
+      "label": "Current-sense gain g_{m,ps} = 1/R_{i}"
+    }
+  },
+  "device": {
+    "vinAbs": 100,
+    "iRated": 30,
+    "vref": 0.8,
+    "tonMin": 50,
+    "toffMin": 0,
+    "rdsHS": 15,
+    "rdsLS": 10,
+    "rdsHS25": 10,
+    "rdsLS25": 7,
+    "rdsTHot": 125,
+    "vd": 0.4,
+    "icl": 30,
+    "fMax": 3000,
+    "fMin": 50,
+    "rthja": 30,
+    "tjMax": 125,
+    "taRating": 125,
+    "tsw": 10,
+    "qg": 10,
+    "iq": 1,
+    "gmea": 1000,
+    "roea": 10,
+    "coea": 0,
+    "gmps": 10,
+    "cinIC": 0
+  },
+  "defaults": {
+    "vinNom": 12,
+    "vinMax": 15,
+    "vinMin": 9,
+    "vout": 24,
+    "iout": 2,
+    "etaEst": 0.92,
+    "ripPct": 1,
+    "dvPct": 3,
+    "ioh": 2,
+    "iol": 1,
+    "fsw": 400,
+    "fco": 4,
+    "kind": 0.3,
+    "taMax": 50,
+    "L": 10.0,
+    "Lder": 10.0,
+    "dcr": 10,
+    "coCer": 100,
+    "coCerDer": 20,
+    "coEl": 0,
+    "coElDer": 0,
+    "esr": 0,
+    "rff": 0,
+    "cff": 0,
+    "seK": 0.5,
+    "r3": 15.8,
+    "c1": 27.0,
+    "c2": 0,
+    "cinRipPct": 1,
+    "cin": 22,
+    "rfbt": 100,
+    "rfbb": 3.48,
+    "rt": 0
+  },
+  "tolerances": {
+    "L": [
+      0.8,
+      1.2
+    ],
+    "coCer": [
+      0.8,
+      1.1
+    ],
+    "gmea": [
+      0.8,
+      1.2
+    ],
+    "gmps": [
+      0.8,
+      1.2
+    ],
+    "vref": [
+      0.99,
+      1.01
+    ],
+    "r3": [
+      0.99,
+      1.01
+    ],
+    "c1": [
+      0.9,
+      1.1
+    ],
+    "rfbt": [
+      0.99,
+      1.01
+    ],
+    "rfbb": [
+      0.99,
+      1.01
+    ]
+  }
+}

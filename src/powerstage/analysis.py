@@ -155,23 +155,26 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
         r["fMaxToff"] = min((1 - d_of["min"]) / toff, f_max) if toff > 0 else math.nan
         ton_fx = "f = D_{min} / t_{ON,min}, D_{min} at V_{IN,max}; capped at f_{max}"
         toff_fx = "f = (1 − D_{max}) / t_{OFF,min}, D_{max} at V_{IN,min}"
-    rt_calc = fsw_to_rt(feat, p["fsw"] * 1e3)
-    rt_fx, fsw_fx = rt_formula(feat)
-    fsw = rt_to_fsw(feat, p["rt"])
+    direct = feat["rt"]["model"] == "direct"  # topology exploration: no RT resistor, f_SW is typed in
+    if not direct:
+        rt_calc = fsw_to_rt(feat, p["fsw"] * 1e3)
+        rt_fx, fsw_fx = rt_formula(feat)
+    fsw = p["fsw"] * 1e3 if direct else rt_to_fsw(feat, p["rt"])
     r["fsw"] = fsw
     freq_rows = [out("Max f_{SW} at V_{IN} max (on-time limit)", r["fMaxTon"] / 1e3, "kHz", 0, ton_fx,
                      ok(fsw <= r["fMaxTon"] * 1.001))]
     if toff > 0:
         freq_rows.append(out("Max f_{SW} at V_{IN} min (off-time limit)", r["fMaxToff"] / 1e3, "kHz", 0, toff_fx,
                              "bad" if r["fMaxToff"] < p["fMin"] * 1e3 else ok(fsw <= r["fMaxToff"] * 1.001)))
-    freq_rows += [
-        inp("fsw"),
-        out("R_{T} for target, nearest E96", [rt_calc, eseries.nearest(rt_calc)], "kΩ", [2, 1], rt_fx,
-            suggest=("rt", eseries.nearest(rt_calc)),
-            hint=f"{feat['rt']['min_kohm']:g} kΩ to {feat['rt']['max_kohm']:g} kΩ."),
-        inp("rt"),
-        out("Resulting f_{SW}", fsw / 1e3, "kHz", 1, fsw_fx, ok(p["fMin"] * 1e3 * 0.99 <= fsw <= f_max * 1.01)),
-    ]
+    freq_rows.append(inp("fsw"))
+    if not direct:
+        freq_rows += [
+            out("R_{T} for target, nearest E96", [rt_calc, eseries.nearest(rt_calc)], "kΩ", [2, 1], rt_fx,
+                suggest=("rt", eseries.nearest(rt_calc)),
+                hint=f"{feat['rt']['min_kohm']:g} kΩ to {feat['rt']['max_kohm']:g} kΩ."),
+            inp("rt"),
+            out("Resulting f_{SW}", fsw / 1e3, "kHz", 1, fsw_fx, ok(p["fMin"] * 1e3 * 0.99 <= fsw <= f_max * 1.01)),
+        ]
     if buck:
         ton_vmax = (io * rdc + vo) / (p["vinMax"] - io * rhs) / fsw
         freq_rows.append(out("On-time at V_{IN} max", ton_vmax * 1e9, "ns", 0,
@@ -297,6 +300,20 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
             out("Largest ripple ratio allowed", kl_max, "×I_{OUT}", 3,
                 "K_{L,max} = 2((I_{HS,lim} − SC/f_{SW} · V_{OUT}/V_{IN} − 0.25 A)/I_{O} − 1)",
                 ok(p["kind"] <= kl_max)),
+        ]})
+
+    # slope compensation as a fraction of the inductor down-slope (topology exploration)
+    if feat.get("slope_ratio"):
+        qs = {k: pcm.params(p, feat, topo, vins[k], fsw) for k in CASES}
+        sections.append({"id": "slope", "title": "Slope compensation", "tri": ["V_{IN} max", "nom", "min"], "rows": [
+            inp("seK"),
+            out("Inductor down-slope", [pcm.down_slope(p, feat, topo, vins[k]) / 1e6 for k in ORDER], "A/µs", 3,
+                {"buck": "m_{2} = V_{OUT} / L", "boost": "m_{2} = (V_{OUT} + V_{D} − V_{IN}) / L",
+                 "ibb": "m_{2} = (|V_{OUT}| + V_{D}) / L"}[topo]),
+            out("Slope compensation S_{e}", [qs[k]["se"] / 1e6 for k in ORDER], "A/µs", 3, "S_{e} = k · m_{2}"),
+            out("Sampling-pole Q", [qs[k]["Q"] for k in ORDER], "", 2, "Q = 1 / (π · (m_{c}(1 − D) − 0.5)),  m_{c} = 1 + S_{e} / S_{n}",
+                [("bad" if not math.isfinite(qs[k]["Q"]) else "ok" if qs[k]["Q"] <= 2 else "warn") for k in ORDER],
+                hint="Q near 0.6 is well damped; above about 2 the inner loop rings at f_{SW}/2."),
         ]})
 
     # 4. output capacitor
@@ -433,8 +450,11 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
     ]})
 
     # 7. UVLO
-    uv = feat["uvlo"]
-    if uv["model"] == "ratio":
+    uv = feat.get("uvlo")
+    von = voff = None
+    if not uv:
+        pass
+    elif uv["model"] == "ratio":
         vr = uv["ven_rise"]
         vf = uv.get("ven_fall")
         rpd = uv.get("r_pd")  # internal EN pull-down (kΩ), in parallel with R_ENB
@@ -477,8 +497,9 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
             out("Turn-off voltage", voff, "V", 2, f"V_{{OFF}} = {vf:g} + R1 · ({vf:g}/R2 − I_{{p}} − I_{{h}})"),
         ]
     r.update(von=von, voff=voff)
-    sections.append({"id": "uvlo", "title": "UVLO divider", "tag": "optional", "rows": uv_rows,
-                     "note": "EN is referenced to the IC ground, which is −V_{OUT} in an inverting buck-boost." if topo == "ibb" else None})
+    if uv:
+        sections.append({"id": "uvlo", "title": "UVLO divider", "tag": "optional", "rows": uv_rows,
+                         "note": "EN is referenced to the IC ground, which is −V_{OUT} in an inverting buck-boost." if topo == "ibb" else None})
 
     # 8. feedback divider
     rfbb_calc = p["rfbt"] * p["vref"] / (vo - p["vref"]) if vo > p["vref"] else math.inf
@@ -609,8 +630,9 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
         check(ok(io <= p["iRated"]), "Load within rating", f"{io:.3g} A of {p['iRated']:g} A.")
     elif topo == "boost":
         vsw = vo + tp.vrect(p, feat)
+        rating = f"; switch sees {vsw:.3g} V of {p['vswMax']:g} V" if "vswMax" in p else ""
         check(ok(vo > p["vinMax"] and vsw <= p.get("vswMax", math.inf)), "Output voltage in range",
-              f"{vo:.3g} V must exceed V_{{IN}} max {p['vinMax']:.3g} V; switch sees {vsw:.3g} V of {p.get('vswMax', math.inf):g} V.")
+              f"{vo:.3g} V must exceed V_{{IN}} max {p['vinMax']:.3g} V{rating}.")
         check("ok" if p["vinMax"] <= p["vinAbs"] else "bad", "Input voltage within rating",
               f"V_{{IN}} max {p['vinMax']:.3g} V against {p['vinAbs']:g} V.")
         check(ok(io <= io_cap), "Load within current limit", f"{io:.3g} A; {io_cap:.3g} A available at V_{{IN}} min.")
@@ -660,7 +682,8 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
           "Thermal runaway at this ambient." if runaway
           else f"{tj:.0f} °C at {p['taMax']:g} °C ambient, {p_ic_max:.2f} W in the IC (R_{{DS(on)}} at T_{{J}}).")
     check("ok" if abs(verr) <= 1 else "warn", "Feedback divider", f"Sets {vset:.4g} V ({verr:+.2f} %).")
-    check(ok(von <= p["vinMin"]), "UVLO turn-on", f"Starts at {von:.3g} V; V_{{IN}} min is {p['vinMin']:.3g} V.")
+    if von is not None:
+        check(ok(von <= p["vinMin"]), "UVLO turn-on", f"Starts at {von:.3g} V; V_{{IN}} min is {p['vinMin']:.3g} V.")
 
     n_ok = sum(c["status"] == "ok" for c in checks)
     tj_st = "bad" if runaway or tj > p["tjMax"] else "warn" if tj > p["tjMax"] - 10 else "ok"
@@ -682,7 +705,10 @@ def analyze(design: dict, *, detail: bool = True) -> dict:
         "preset": summary(pre), "topology": topo, "params": p,
         "sections": [{k: v for k, v in s.items() if v is not None} for s in sections],
         "fields": {**{k: FIELDS[k] for s in sections for row in s["rows"] if row["kind"] == "in" for k in [row["key"]]},
-                   **{k: {**FIELDS[k], **v} for k, v in pre.get("field_overrides", {}).items() if k in FIELDS}},
+                   **{k: {**FIELDS[k], **v} for k, v in pre.get("field_overrides", {}).items() if k in FIELDS},
+                   # the buck dropout hint does not apply to boost or inverting buck-boost
+                   **({} if buck else {"vinMin": {**FIELDS["vinMin"],
+                                                  "hint": "Sets the largest duty cycle and inductor current."}})},
         "checks": checks, "kpis": kpis,
         "scalars": {k: num(v) for k, v in scalars(r, ops).items()},
         "loop": {"f": arr(f), "cases": cases, "equations": eq_rows, "expression": expression,
@@ -800,7 +826,8 @@ def bom(pre: dict, topo: str, p: dict, r: dict, fsw: float, ops: dict, isat: flo
                      f"I_{{avg}} {p['iout']:g} A, I_{{pk}} {max(o['ipk'] for o in ops.values()):.2f} A, "
                      f"P {p.get('vd', 0) * p['iout']:.2f} W"])
     rows += [
-        ["RT", "Frequency set", f"{p['rt']:g} kΩ", "1 %", f"f_{{SW}} {fk(fsw)}"],
+        *([["RT", "Frequency set", f"{p['rt']:g} kΩ", "1 %", f"f_{{SW}} {fk(fsw)}"]]
+          if feat["rt"]["model"] != "direct" else []),
         ["RFBT", "Feedback top", f"{p['rfbt']:g} kΩ", "1 %", ""],
         ["RFBB", "Feedback bottom", f"{p['rfbb']:g} kΩ", "1 %", f"V_{{OUT}} {r['voutSet']:.4g} V"],
     ]
@@ -817,8 +844,9 @@ def bom(pre: dict, topo: str, p: dict, r: dict, fsw: float, ops: dict, isat: flo
         rows.append(["RSC", "Slope compensation", f"{p['rsc']:g} kΩ", "1 %", ""])
     if feat.get("soft_start"):
         rows.append(["CSS", "Soft-start capacitor", f"{p['css']:g} nF", "", f"t_{{SS}} {r['tss']:.2f} ms"])
-    rows += [["RENT", "EN divider top", f"{p['rent']:g} kΩ", "1 %", "Optional: tie EN to VIN"],
-             ["RENB", "EN divider bottom", f"{p['renb']:g} kΩ", "1 %", f"UVLO on {r['von']:.3g} V / off {r['voff']:.3g} V"]]
+    if r.get("von") is not None:
+        rows += [["RENT", "EN divider top", f"{p['rent']:g} kΩ", "1 %", "Optional: tie EN to VIN"],
+                 ["RENB", "EN divider bottom", f"{p['renb']:g} kΩ", "1 %", f"UVLO on {r['von']:.3g} V / off {r['voff']:.3g} V"]]
     rows += [list(x) for x in feat.get("fixed_parts", [])]
     return rows
 
@@ -829,11 +857,12 @@ def schematic_values(pre: dict, topo: str, p: dict) -> dict:
     ext = feat.get("comp") == "external"
     cout = " + ".join(x for x in (f"{p['coCer']:g} µF" if p["coCer"] else "", f"{p['coEl']:g} µF" if p["coEl"] else "") if x)
     v = {
-        "part": pre["name"], "topology": topo, "vout": f"{'−' if topo == 'ibb' else ''}{p['vout']:g} V",
+        "part": pre.get("ic_label", pre["name"]), "topology": topo, "vout": f"{'−' if topo == 'ibb' else ''}{p['vout']:g} V",
         "vin": f"{p['vinMin']:g}–{p['vinMax']:g} V",
         "cin": f"{p['cin']:g} µF", "l": f"{p['L']:g} µH", "cout": cout or "—",
-        "rt": f"{p['rt']:g} kΩ", "rfbt": f"{p['rfbt']:g} kΩ", "rfbb": f"{p['rfbb']:g} kΩ",
-        "rent": f"{p['rent']:g} kΩ", "renb": f"{p['renb']:g} kΩ",
+        "rt": f"{p['rt']:g} kΩ" if feat["rt"]["model"] != "direct" else None, "rfbt": f"{p['rfbt']:g} kΩ", "rfbb": f"{p['rfbb']:g} kΩ",
+        "rent": f"{p['rent']:g} kΩ" if feat.get("uvlo") else None,
+        "renb": f"{p['renb']:g} kΩ" if feat.get("uvlo") else None,
         "cff": f"{p['cff']:g} pF" if p.get("cff") else None,
         "r3": f"{p['r3']:g} kΩ" if ext else None, "c1": f"{p['c1']:g} nF" if ext else None,
         "c2": f"{p['c2']:g} pF" if ext and p.get("c2") else None,

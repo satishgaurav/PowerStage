@@ -131,11 +131,24 @@ export function Header({ r }: { r?: Analysis }) {
                 clear();
               }}
             >
-              {presets.data?.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} · {p.topologyLabel}
-                </option>
-              ))}
+              <optgroup label="Explore a topology (no IC)">
+                {presets.data
+                  ?.filter((p) => p.generic)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.topologyLabel}
+                    </option>
+                  ))}
+              </optgroup>
+              <optgroup label="Devices">
+                {presets.data
+                  ?.filter((p) => !p.generic)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} · {p.topologyLabel}
+                    </option>
+                  ))}
+              </optgroup>
             </select>
           </label>
         </div>

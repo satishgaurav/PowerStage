@@ -127,6 +127,8 @@ def test_tps7h4003_loop_crosses_near_target():
 def test_rt_models_invert():
     for pid in presets():
         feat = preset(pid)["features"]
+        if feat["rt"]["model"] == "direct":
+            continue
         from powerstage.analysis import fsw_to_rt
         assert rt_to_fsw(feat, fsw_to_rt(feat, 450e3)) == pytest.approx(450e3)
 
@@ -284,3 +286,29 @@ def test_library_entries_carry_values_and_sources():
     assert (by_pn["XAL1510-103ME_"]["L"], by_pn["XAL1510-103ME_"]["dcr"]) == (10.0, 6.8)
     kemet = {c["pn"]: c for c in lib["capacitors"]}
     assert (kemet["T520D337M006ATE010"]["esr"], kemet["T520D337M006ATE010"]["irms"]) == (10.0, 4.7)
+
+
+# -- topology explorer (no IC) ------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("topo", ["buck", "boost", "ibb"])
+def test_topology_explorer_without_an_ic(topo):
+    res = analyze({"preset": f"explore_{topo}", "params": {"fsw": 650}})
+    ids = [s["id"] for s in res["sections"]]
+    assert "uvlo" not in ids and "slope" in ids  # no EN divider; slope compensation as k × m2
+    assert not any(r.get("key") == "rt" for s in res["sections"] for r in s["rows"])  # f_SW is typed in
+    assert res["loop"]["fsw"] == pytest.approx(650e3)
+    assert not any(b[0] in ("RT", "RENT", "RENB") for b in res["bom"])
+    assert res["schematic"]["rt"] is None and res["schematic"]["part"] == "Controller"
+    assert all(c["status"] == "ok" for c in analyze({"preset": f"explore_{topo}"})["checks"])
+
+
+def test_explorer_slope_compensation_sets_the_sampling_q():
+    from powerstage.control import pcm
+    from powerstage.presets import defaults
+    p, feat = defaults("explore_buck"), preset("explore_buck")["features"]
+    # k = 0.5 of the down-slope: m_c = 1 + 0.5 · m2/m1 = 1 + 0.5 · D/(1 − D) for a buck
+    m = pcm.params(p, feat, "buck", 12, 500e3)
+    d = m["D"]
+    assert m["mc"] == pytest.approx(1 + 0.5 * d / (1 - d), rel=1e-6)
+    no_slope = pcm.params({**p, "seK": 0}, feat, "buck", 12, 500e3)
+    assert no_slope["mc"] == pytest.approx(1.0)

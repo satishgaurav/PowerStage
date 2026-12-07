@@ -42,6 +42,8 @@ FIELDS: dict[str, dict] = {
     "cff": F("C_{FF}", "pF", 1, 0, hint="0 for none."),
     # slope compensation / external compensation
     "rsc": F("R_{SC} chosen", "kΩ", 1, 1),
+    "seK": F("Slope compensation k", "× m_{2}", 0.05, 0, 3, slider=(0, 2, 0.05),
+             hint="S_{e} = k × the inductor down-slope; 0.5 removes subharmonic oscillation at any duty cycle."),
     "fco": F("Target crossover", "kHz", 1, 0.1, hint="Start near f_{SW}/10."),
     "r3": F("R3 (R_{COMP}) chosen", "kΩ", 0.01, 0.001),
     "c1": F("C1 (C_{COMP}) chosen", "nF", 0.1, 0.001),
