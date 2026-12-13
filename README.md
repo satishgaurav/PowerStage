@@ -2,6 +2,8 @@
 
 *Switching-converter designer*
 
+**[Try it in your browser](https://satishgaurav.com/tool/powerstage/)**. Nothing to install.
+
 Live design calculator for switching converters (buck, boost and inverting buck-boost): component sizing with the
 formula behind every value, loop stability (Bode, crossover, phase and gain margin, RHP zero), closed-loop output
 impedance and load-step response, switching waveforms, losses with R_DS(on) following the junction temperature,

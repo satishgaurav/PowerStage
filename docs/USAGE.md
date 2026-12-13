@@ -4,6 +4,9 @@ This guide walks through installing PowerStage, designing a converter in the bro
 command line, and adding your own parts and devices. See the [README](../README.md) for the engine's internals,
 validation and limits.
 
+**Just want to try it?** Open the hosted version at https://satishgaurav.com/tool/powerstage/. It's the same
+app with nothing to install. Install it locally (below) to use the CLI, add your own parts or work offline.
+
 ## 1. Install
 
 You need [uv](https://docs.astral.sh/uv/) (Python 3.10+). To rebuild the web UI you also need Node.js and the
