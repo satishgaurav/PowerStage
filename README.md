@@ -11,6 +11,9 @@ Monte Carlo tolerance analysis. Each device is a preset; the engine is shared.
 The app runs in the browser (React, TypeScript, Tailwind, ECharts; toolchain: Vite+) on a local or hosted FastAPI
 server that runs the Python engine. There is also a CLI.
 
+**New here? Read the [usage guide](docs/USAGE.md)**. It covers installation, the browser workflow, the CLI, adding
+parts and devices, and hosting.
+
 ```
 uv sync                                    # install deps into .venv
 cd web && vp install && vp build && cd ..  # build the UI once (and after UI changes)
