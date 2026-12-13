@@ -187,6 +187,12 @@ One process serves the API and the built UI. Environment variables:
 | `POWERSTAGE_BASE=/tools/powerstage/` | Set at `vp build` time to serve the UI under a sub-path |
 | `POWERSTAGE_LIBRARY_DIR` | Add your own parts (see above) |
 
+**Where calculations run.** The page answers its first design from the server. Meanwhile it loads the same
+Python engine into the browser: [Pyodide](https://pyodide.org) and numpy from the jsDelivr CDN (about 9 MB, cached
+after the first visit), plus the engine package from `GET /api/engine.zip`. From then on, edits, sweeps and Monte
+Carlo runs are calculated locally with no network round trip. The page footer says which one is in use. Add
+`?engine=server` to the URL to keep everything on the server, e.g. to compare results or when the CDN is blocked.
+
 The JSON API is also usable directly: `GET /api/presets`, `GET /api/library`, `POST /api/analyze` (body: a design
 file), `POST /api/sweep`, `POST /api/montecarlo`. Interactive API docs are at `/docs`.
 
